@@ -215,7 +215,21 @@ export async function rewriteResume(args: {
       continue;
     }
 
-    const check = checkCitedSpan({ bullet: candidate, resumeText: args.resumeText });
+    // Find the role allocation this bullet belongs under so the gate can
+    // include the role-header text in its supported-token set. Without this,
+    // legitimate rewrites that surface an acronym from the role title
+    // (e.g. "FBA" lifted into a bullet from "Amazon (FBA logistics)" in
+    // the role header) get rejected as fabrications. QA 2026-05-04.
+    const owningAlloc = allocations.find(
+      (a) =>
+        (lineRange[0] >= a.headerStartLine && lineRange[0] <= a.bulletEndLine) ||
+        (lineRange[1] >= a.headerStartLine && lineRange[1] <= a.bulletEndLine),
+    );
+    const roleHeaderRange: [number, number] | undefined = owningAlloc
+      ? [owningAlloc.headerStartLine, owningAlloc.headerEndLine]
+      : undefined;
+
+    const check = checkCitedSpan({ bullet: candidate, resumeText: args.resumeText, roleHeaderRange });
     if (check.ok) {
       bullets.push(candidate);
     } else {
