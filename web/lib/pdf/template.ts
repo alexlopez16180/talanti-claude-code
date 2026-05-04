@@ -25,40 +25,58 @@ function escape(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function joinContact(c: ResumeData["contact"]): string {
+// The contact block becomes 1-2 lines:
+//   Line 1 (only if location): "Toronto, Canada"
+//   Line 2: "phone · email · linkedin.com/in/foo"
+//
+// Splitting location to its own line makes ATS location parsers extract
+// it cleanly. When it was inline with phone+email separated by •, parsers
+// mis-classified the bullet-separated tokens.
+function renderContactLines(c: ResumeData["contact"]): string {
+  const lines: string[] = [];
+  if (c.location) {
+    lines.push(`<div class="contact contact-location">${escape(c.location)}</div>`);
+  }
   const parts: string[] = [];
-  if (c.location) parts.push(escape(c.location));
   if (c.phone) parts.push(escape(c.phone));
   if (c.email) parts.push(escape(c.email));
-  if (c.links) {
-    for (const l of c.links) {
-      // Plain text links — ATS parsers don't always follow <a>, and the
-      // human reader can paste-copy. Visual underline via CSS.
-      parts.push(escape(l.url));
-    }
+  if (c.links) for (const l of c.links) parts.push(escape(l.url));
+  if (parts.length > 0) {
+    lines.push(`<div class="contact contact-info">${parts.join("  ·  ")}</div>`);
   }
-  return parts.join("  •  ");
+  return lines.join("\n");
 }
 
 function renderRole(role: ResumeData["experience"][number]): string {
-  // Cowork shipping shape (2 lines, ATS-clean):
-  //   Line 1: <Company> (Acquired by X)         <Location, right-aligned>
-  //   Line 2: <Title, italic>                   <Dates, right-aligned>
+  // 2-line role head, parser-friendly:
+  //   Line 1: <Company, location>            (no flex — inline comma)
+  //   Line 2: <Title, italic>     <Dates, right-aligned>
   //
-  // Visual hierarchy: company is the eye anchor (bold), title is italic
-  // (regular weight). Dates and location right-align via flex on the
-  // line. ATS parsers tokenize per line, so flex on a single line is
-  // safe — Workday/Lever/Greenhouse extract left-then-right cleanly.
+  // Inline "Company, Location" reads as a single coherent token to ATS
+  // parsers (OpenResume, Workday, Lever). The previous flex-with-tab
+  // layout caused short company names like "Vendasta" to lose their
+  // job titles in extraction — the parser treated each \t-separated
+  // segment as a different field. Comma keeps everything in one logical
+  // entity per line.
   const qualifier = role.companyQualifier
     ? ` <span class="role-qualifier">${escape(role.companyQualifier)}</span>`
     : "";
-  const lineOne = `<div class="role-line role-line-1"><span class="role-company">${escape(role.company)}</span>${qualifier}<span class="role-location">${role.location ? escape(role.location) : ""}</span></div>`;
+  const locationInline = role.location
+    ? `<span class="role-location-inline">, ${escape(role.location)}</span>`
+    : "";
+  const lineOne = `<div class="role-line role-line-1"><span class="role-company">${escape(role.company)}</span>${qualifier}${locationInline}</div>`;
   const lineTwo = role.title || role.dates
     ? `<div class="role-line role-line-2"><span class="role-title">${escape(role.title)}</span><span class="role-dates">${escape(role.dates)}</span></div>`
     : "";
+  // Embed the • glyph LITERALLY in the bullet text. CSS-rendered
+  // disc bullets (list-style: disc) don't appear in the PDF text
+  // stream — when an ATS extracts text, wrapped bullet lines look like
+  // separate items because there's no visible boundary. Embedding the
+  // glyph + list-style: none + hanging indent puts • in the text stream
+  // (parser sees real bullet markers) while keeping the visual layout.
   const bullets = role.bullets.length
     ? `<ul class="bullets">\n${role.bullets
-        .map((b) => `  <li>${escape(b)}</li>`)
+        .map((b) => `  <li>• ${escape(b)}</li>`)
         .join("\n")}\n</ul>`
     : "";
   return `<div class="role">\n${lineOne}\n${lineTwo}\n${bullets}\n</div>`;
@@ -95,8 +113,16 @@ html, body {
 
 .contact {
   font-size: 9.5pt;
-  margin: 0 0 10pt 0;
   color: #000;
+  margin: 0;
+}
+
+.contact-location {
+  margin: 0 0 1pt 0;
+}
+
+.contact-info {
+  margin: 0 0 10pt 0;
 }
 
 .tagline {
@@ -125,14 +151,18 @@ html, body {
 }
 
 .role-line {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
   font-size: 10.5pt;
-  gap: 12pt;
+}
+
+.role-line-1 {
+  /* Inline: Company [Qualifier], Location — one logical line for parsers. */
 }
 
 .role-line-2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12pt;
   margin-top: 1pt;
 }
 
@@ -143,7 +173,10 @@ html, body {
 .role-qualifier {
   font-weight: 400;
   margin-left: 4pt;
-  flex: 1;
+}
+
+.role-location-inline {
+  font-weight: 400;
 }
 
 .role-title {
@@ -151,7 +184,7 @@ html, body {
   font-weight: 400;
 }
 
-.role-location, .role-dates {
+.role-dates {
   font-weight: 400;
   font-size: 10pt;
   white-space: nowrap;
@@ -160,12 +193,17 @@ html, body {
 
 .bullets {
   margin: 3pt 0 0 0;
-  padding-left: 16pt;
+  padding-left: 0;
+  list-style: none;
 }
 
+/* Hanging indent: the literal "• " in li text appears at the left edge,
+   the bullet body indents 14pt; wrapped lines align under the body
+   start (under "M" of "Managed", not under the •). */
 .bullets li {
   margin: 0 0 1pt 0;
-  padding: 0;
+  padding: 0 0 0 14pt;
+  text-indent: -14pt;
   line-height: 1.3;
 }
 
@@ -179,10 +217,25 @@ html, body {
 
 .edu-line {
   font-size: 10.5pt;
+  line-height: 1.3;
+}
+
+.edu-school-line {
+  margin: 0 0 1pt 0;
 }
 
 .edu-school {
   font-weight: 700;
+}
+
+.edu-degree-line {
+  font-size: 10pt;
+  margin: 0 0 1pt 0;
+}
+
+.edu-details-line {
+  font-size: 9.5pt;
+  color: #2A332E;
 }
 
 .edu-meta {
@@ -270,21 +323,31 @@ export function renderResumeHtml(data: ResumeData, opts: RenderTemplateOptions =
   }
 
   if (data.education && data.education.length) {
+    // 3-line education layout for parser clarity:
+    //   Line 1: <School> (bold)         — distinct so OpenResume/Workday
+    //                                     fill the "School" field
+    //   Line 2: <Degree>, <Year>        — degree + year together so the
+    //                                     parser fills "Degree" and "Date"
+    //   Line 3: <Certifications>        — separate so they don't pollute
+    //                                     the degree field
     const inner = data.education
       .map((e) => {
-        // School bold + degree regular, with details (certificates)
-        // appended after a pipe — cowork shipping format.
-        const schoolThenDegree = e.school
-          ? `<span class="edu-school">${escape(e.school)}</span>${e.degree ? `, ${escape(e.degree)}` : ""}`
-          : escape(e.degree);
-        const head = `<div class="edu-line">${schoolThenDegree}${e.details ? ` <span class="edu-details">| ${escape(e.details)}</span>` : ""}</div>`;
-        const meta = e.dates ? `<div class="edu-meta">${escape(e.dates)}</div>` : "";
-        return `<div class="edu">\n  ${head}\n  ${meta}\n</div>`;
+        const schoolLine = e.school
+          ? `<div class="edu-line edu-school-line"><span class="edu-school">${escape(e.school)}</span></div>`
+          : "";
+        const degreeYearText = [e.degree, e.dates]
+          .filter((s): s is string => !!s)
+          .map(escape)
+          .join(", ");
+        const degreeLine = degreeYearText
+          ? `<div class="edu-line edu-degree-line">${degreeYearText}</div>`
+          : "";
+        const detailsLine = e.details
+          ? `<div class="edu-line edu-details-line">${escape(e.details)}</div>`
+          : "";
+        return `<div class="edu">\n  ${schoolLine}\n  ${degreeLine}\n  ${detailsLine}\n</div>`;
       })
       .join("\n");
-    // 2-page mode: stamp section-page2 to force a page break before
-    // EDUCATION. ATS parsers honor source order regardless of CSS page
-    // breaks, so this is purely visual cleanup.
     const twoPageClass = isTwoPage ? " section-page2" : "";
     sections.push(
       `<div class="section${twoPageClass}">\n  <div class="section-title">Education</div>\n${inner}\n</div>`,
@@ -309,7 +372,7 @@ export function renderResumeHtml(data: ResumeData, opts: RenderTemplateOptions =
 </head>
 <body>
 <h1 class="name">${escape(c.name)}</h1>
-${c.tagline ? `<div class="tagline">${escape(c.tagline)}</div>\n` : ""}<div class="contact">${joinContact(c)}</div>
+${c.tagline ? `<div class="tagline">${escape(c.tagline)}</div>\n` : ""}${renderContactLines(c)}
 ${sections.join("\n")}
 </body>
 </html>`;

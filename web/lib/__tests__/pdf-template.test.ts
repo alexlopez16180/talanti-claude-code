@@ -51,10 +51,13 @@ describe("renderResumeHtml", () => {
     expect(html).toContain("0.5in");
   });
 
-  it("uses real <ul><li> bullets, not images or pseudo-elements", () => {
+  it("uses real <ul><li> bullets with literal • glyph in text", () => {
     const html = renderResumeHtml(sample);
     expect(html).toContain("<ul class=\"bullets\">");
-    expect(html).toContain("<li>Cut deploy time");
+    // Bullet glyph must be in the text (not just CSS-rendered) so PDF
+    // text extraction sees a real bullet boundary on each item.
+    expect(html).toContain("<li>• Cut deploy time");
+    expect(html).toContain("list-style: none");
   });
 
   it("contains no <table>, <img>, or <svg> (ATS-hostile)", () => {
@@ -109,14 +112,18 @@ describe("renderResumeHtml", () => {
     expect(html).toContain("font-style: italic");
   });
 
-  it("right-aligns location and dates via flex layout", () => {
+  it("renders role line 1 inline (company, location) and right-aligns dates on line 2", () => {
     const html = renderResumeHtml(sample);
     expect(html).toContain("role-line-1");
     expect(html).toContain("role-line-2");
+    // Location is inline with company on line 1 — comma separator
+    // keeps it as one logical line for ATS parsers.
+    expect(html).toContain("role-location-inline");
+    expect(html).toContain(", San Francisco, CA");
+    // Dates flex-right on line 2 only.
+    expect(html).toContain('class="role-dates"');
     expect(html).toContain("display: flex");
     expect(html).toContain("justify-content: space-between");
-    expect(html).toContain('class="role-location"');
-    expect(html).toContain('class="role-dates"');
   });
 
   it("renders tagline below name when present", () => {
@@ -127,10 +134,12 @@ describe("renderResumeHtml", () => {
     const html = renderResumeHtml(withTagline);
     expect(html).toContain('class="tagline"');
     expect(html).toContain("Senior Engineer | TypeScript, React");
-    // Tagline is between name and contact line.
-    const nameIdx = html.indexOf("Jane Doe");
-    const taglineIdx = html.indexOf("Senior Engineer | TypeScript");
-    const contactIdx = html.indexOf('class="contact"');
+    // Tagline sits between name and the contact-location/info block.
+    // Search by visible text + class names (avoiding CSS hits).
+    const bodyStart = html.indexOf("<body>");
+    const nameIdx = html.indexOf("Jane Doe", bodyStart);
+    const taglineIdx = html.indexOf("Senior Engineer | TypeScript", bodyStart);
+    const contactIdx = html.indexOf("contact-location", bodyStart);
     expect(taglineIdx).toBeGreaterThan(nameIdx);
     expect(contactIdx).toBeGreaterThan(taglineIdx);
   });
