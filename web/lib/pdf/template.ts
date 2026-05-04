@@ -47,32 +47,39 @@ function renderContactLines(c: ResumeData["contact"]): string {
   return lines.join("\n");
 }
 
+// OpenResume's hasJobTitle does exact-word match against a keyword
+// list ('Director', 'Manager', 'Engineer', etc.) and splits text on
+// whitespace. A title like "Director, Demand Generation" splits into
+// ["Director,", "Demand", "Generation"] and "Director," (with comma)
+// doesn't match "Director". This normalizer replaces "Word, " at the
+// start with "Word — " (em-dash + space) so the keyword reads as a
+// standalone word. Other ATS parsers don't share this exact bug, but
+// the change is content-equivalent and safer everywhere.
+function normalizeTitleForParser(title: string): string {
+  return title.replace(/^([A-Z][a-z]+),\s+/, "$1 — ");
+}
+
 function renderRole(role: ResumeData["experience"][number]): string {
-  // 3-line role head — parser-friendly to a fault. Each line carries
-  // exactly one field type so ATS extractors can't conflate them:
-  //   Line 1: <Company> [(qualifier)], <Location>     ← bold, anchor
-  //   Line 2: <Title>                                  ← italic, isolated
-  //   Line 3: <Dates>                                  ← isolated date string
+  // 2-line role head with right-aligned location + dates (cowork
+  // shipping format, restored after testing the 3-line layout proved
+  // parser-equivalent but visually worse):
   //
-  // Why this shape: the prior 2-line layout used a flex `\t` separator
-  // to right-align dates next to the title. OpenResume's parser
-  // (and likely Workday/Lever) sometimes mis-segmented short company
-  // names like "Vendasta" — when the title shared a line with the
-  // tab-separated date, the parser dropped the title field. Putting
-  // each field on its own line eliminates the ambiguity. Costs ~1
-  // extra line of vertical space per role; worth it for parser hits.
+  //   Line 1: <Company> [(qualifier)]              <Location, right>
+  //   Line 2: <Title, italic>                      <Dates, right>
+  //
+  // Why right-aligned: flex justify-content puts location at X≈500+
+  // and company at X≈36. The huge X-gap is well above OpenResume's
+  // text-merge threshold, so company and location stay as separate
+  // text items in the parser. (Inline "Company, Location" with a
+  // comma had X-gap=0 and merged, breaking subsection extraction
+  // for short company names like "Vendasta".)
   const qualifier = role.companyQualifier
     ? ` <span class="role-qualifier">${escape(role.companyQualifier)}</span>`
     : "";
-  const locationInline = role.location
-    ? `<span class="role-location-inline">, ${escape(role.location)}</span>`
-    : "";
-  const lineOne = `<div class="role-line role-line-1"><span class="role-company">${escape(role.company)}</span>${qualifier}${locationInline}</div>`;
-  const lineTwo = role.title
-    ? `<div class="role-line role-line-2"><span class="role-title">${escape(role.title)}</span></div>`
-    : "";
-  const lineThree = role.dates
-    ? `<div class="role-line role-line-3"><span class="role-dates">${escape(role.dates)}</span></div>`
+  const lineOne = `<div class="role-line role-line-1"><span class="role-company">${escape(role.company)}</span>${qualifier}<span class="role-location">${role.location ? escape(role.location) : ""}</span></div>`;
+  const normalizedTitle = role.title ? normalizeTitleForParser(role.title) : "";
+  const lineTwo = role.title || role.dates
+    ? `<div class="role-line role-line-2"><span class="role-title">${escape(normalizedTitle)}</span><span class="role-dates">${escape(role.dates)}</span></div>`
     : "";
   // Embed the • glyph LITERALLY in the bullet text. CSS-rendered
   // disc bullets (list-style: disc) don't appear in the PDF text
@@ -85,7 +92,7 @@ function renderRole(role: ResumeData["experience"][number]): string {
         .map((b) => `  <li>• ${escape(b)}</li>`)
         .join("\n")}\n</ul>`
     : "";
-  return `<div class="role">\n${lineOne}\n${lineTwo}\n${lineThree}\n${bullets}\n</div>`;
+  return `<div class="role">\n${lineOne}\n${lineTwo}\n${bullets}\n</div>`;
 }
 
 const CSS = `
@@ -158,21 +165,14 @@ html, body {
 
 .role-line {
   font-size: 10.5pt;
-  line-height: 1.25;
-}
-
-.role-line-1 {
-  /* Company, Location — bold anchor for the role. */
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12pt;
 }
 
 .role-line-2 {
-  /* Title, italic — own line. */
-}
-
-.role-line-3 {
-  /* Dates, own line. Smaller font to retain visual hierarchy. */
-  font-size: 9.5pt;
-  line-height: 1.2;
+  margin-top: 1pt;
 }
 
 .role-company {
@@ -182,10 +182,7 @@ html, body {
 .role-qualifier {
   font-weight: 400;
   margin-left: 4pt;
-}
-
-.role-location-inline {
-  font-weight: 400;
+  flex: 1;
 }
 
 .role-title {
@@ -193,8 +190,11 @@ html, body {
   font-weight: 400;
 }
 
-.role-dates {
+.role-location, .role-dates {
   font-weight: 400;
+  font-size: 9.5pt;
+  white-space: nowrap;
+  text-align: right;
 }
 
 .bullets {
@@ -236,6 +236,11 @@ html, body {
 
 .edu-degree-line {
   font-size: 10pt;
+  margin: 0 0 1pt 0;
+}
+
+.edu-date-line {
+  font-size: 9.5pt;
   margin: 0 0 1pt 0;
 }
 
@@ -332,26 +337,29 @@ export function renderResumeHtml(data: ResumeData, opts: RenderTemplateOptions =
     // 3-line education layout for parser clarity:
     //   Line 1: <School> (bold)         — distinct so OpenResume/Workday
     //                                     fill the "School" field
-    //   Line 2: <Degree>, <Year>        — degree + year together so the
-    //                                     parser fills "Degree" and "Date"
-    //   Line 3: <Certifications>        — separate so they don't pollute
+    //   Line 2: <Degree>                — own line, no year embedded
+    //   Line 3: <Year>                   — own line so OpenResume's
+    //                                     date scoring sees "2015"
+    //                                     standalone (positive score
+    //                                     instead of being penalized by
+    //                                     the commas in the degree text)
+    //   Line 4: <Certifications>         — separate so they don't pollute
     //                                     the degree field
     const inner = data.education
       .map((e) => {
         const schoolLine = e.school
           ? `<div class="edu-line edu-school-line"><span class="edu-school">${escape(e.school)}</span></div>`
           : "";
-        const degreeYearText = [e.degree, e.dates]
-          .filter((s): s is string => !!s)
-          .map(escape)
-          .join(", ");
-        const degreeLine = degreeYearText
-          ? `<div class="edu-line edu-degree-line">${degreeYearText}</div>`
+        const degreeLine = e.degree
+          ? `<div class="edu-line edu-degree-line">${escape(e.degree)}</div>`
+          : "";
+        const dateLine = e.dates
+          ? `<div class="edu-line edu-date-line">${escape(e.dates)}</div>`
           : "";
         const detailsLine = e.details
           ? `<div class="edu-line edu-details-line">${escape(e.details)}</div>`
           : "";
-        return `<div class="edu">\n  ${schoolLine}\n  ${degreeLine}\n  ${detailsLine}\n</div>`;
+        return `<div class="edu">\n  ${schoolLine}\n  ${degreeLine}\n  ${dateLine}\n  ${detailsLine}\n</div>`;
       })
       .join("\n");
     const twoPageClass = isTwoPage ? " section-page2" : "";

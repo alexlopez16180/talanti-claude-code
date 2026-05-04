@@ -92,12 +92,12 @@ describe("allocateBullets — paid acquisition JD against marketing-history resu
     );
   });
 
-  it("5-role resume goes to 1-page mode with cap ≤ 9", () => {
+  it("5-role resume goes to 1-page mode with cap ≤ 11", () => {
     const roles = extractRoleBlocks(RESUME_5_ROLES);
     const { allocations: allocs, pageMode } = allocateBullets(roles, PAID_ACQUISITION_JD);
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
     expect(pageMode).toBe("1page");
-    expect(total).toBeLessThanOrEqual(9);
+    expect(total).toBeLessThanOrEqual(11);
   });
 
   it("every kept role has at least 1 bullet — no header-only roles", () => {
@@ -188,7 +188,7 @@ Engineer 2016 — 2018
     const { allocations: allocs, pageMode } = allocateBullets(roles, "Need a React engineer who built React apps for Meta, Google, AWS, Stripe.");
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
     expect(pageMode).toBe("1page");
-    expect(total).toBeLessThanOrEqual(9);
+    expect(total).toBeLessThanOrEqual(11);
     // Every kept role has ≥ 1 bullet (no header-only).
     for (const a of allocs) expect(a.targetBullets).toBeGreaterThanOrEqual(1);
   });
@@ -250,7 +250,7 @@ Engineer 2014 — 2016
       expect(total).toBeGreaterThanOrEqual(14);
     } else {
       expect(pageMode).toBe("1page");
-      expect(total).toBeLessThanOrEqual(9);
+      expect(total).toBeLessThanOrEqual(11);
     }
   });
 });
@@ -279,7 +279,7 @@ describe("allocateBullets — role drop behavior (matches cowork pattern)", () =
     expect(droppedRoles.length).toBeGreaterThan(0);
     // Total fits the budget.
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
-    const cap = pageMode === "2page" ? 18 : 9;
+    const cap = pageMode === "2page" ? 20 : 11;
     expect(total).toBeLessThanOrEqual(cap);
     // Most-recent role (Company 0) stayed.
     expect(allocs.find((a) => a.headerText.includes("Company 0"))).toBeDefined();

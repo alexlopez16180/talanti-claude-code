@@ -112,24 +112,45 @@ describe("renderResumeHtml", () => {
     expect(html).toContain("font-style: italic");
   });
 
-  it("renders role head as 3 isolated lines: company / title / dates", () => {
+  it("renders role head as 2 lines with right-aligned location + dates (cowork format)", () => {
     const html = renderResumeHtml(sample);
     expect(html).toContain("role-line-1");
     expect(html).toContain("role-line-2");
-    expect(html).toContain("role-line-3");
-    // Location inline with company on line 1.
-    expect(html).toContain("role-location-inline");
-    expect(html).toContain(", San Francisco, CA");
-    // Title and dates each on their own line — no flex/tab to confuse parsers.
-    expect(html).toContain('class="role-title"');
+    // Both lines use flex layout for left/right separation. The huge
+    // X-gap from flex right-alignment keeps company/location and
+    // title/date as separate text items in PDF text extraction.
+    expect(html).toContain("display: flex");
+    expect(html).toContain("justify-content: space-between");
+    expect(html).toContain('class="role-location"');
     expect(html).toContain('class="role-dates"');
-    // Verify line 1 (company), line 2 (title), line 3 (dates) order.
-    const bodyStart = html.indexOf("<body>");
-    const companyIdx = html.indexOf("Acme Corp", bodyStart);
-    const titleIdx = html.indexOf("Senior Engineer", bodyStart);
-    const dateIdx = html.indexOf("Jan 2023 — Present", bodyStart);
-    expect(companyIdx).toBeLessThan(titleIdx);
+    // Verify source order: company, location, title, dates.
+    // Search after the EXPERIENCE section header (location string also
+    // appears in the contact block).
+    const expStart = html.indexOf("Experience</div>");
+    const companyIdx = html.indexOf("Acme Corp", expStart);
+    const locationIdx = html.indexOf("San Francisco, CA", expStart);
+    const titleIdx = html.indexOf("Senior Engineer", expStart);
+    const dateIdx = html.indexOf("Jan 2023 — Present", expStart);
+    expect(companyIdx).toBeLessThan(locationIdx);
+    expect(locationIdx).toBeLessThan(titleIdx);
     expect(titleIdx).toBeLessThan(dateIdx);
+  });
+
+  it("normalizes 'Title, Subtitle' → 'Title — Subtitle' for parser-friendly output", () => {
+    const data: ResumeData = {
+      ...sample,
+      experience: [
+        {
+          ...sample.experience[0]!,
+          title: "Director, Demand Generation",
+        },
+      ],
+    };
+    const html = renderResumeHtml(data);
+    // The "Director, Demand Generation" pattern gets normalized so
+    // OpenResume's whitespace-split sees "Director" as a standalone word.
+    expect(html).toContain("Director — Demand Generation");
+    expect(html).not.toContain("Director, Demand Generation");
   });
 
   it("renders tagline below name when present", () => {
