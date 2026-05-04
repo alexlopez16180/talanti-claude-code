@@ -170,13 +170,27 @@ export async function POST(req: Request) {
             console.log(`[scan] rewrite-warning ${r.warning} bullets=${r.bullets.length}`);
           }
         } else {
+          // The rewrite call rejected (auth error, network failure, parse
+          // crash, etc.). Surface a warning so the UI can show "I couldn't
+          // reframe today, here's your originals" rather than silently
+          // emitting a high score with an unchanged resume — the silent
+          // P0 pattern caught in 2026-05-04 QA.
+          const errMessage =
+            rewriteRes.reason instanceof Error
+              ? rewriteRes.reason.message
+              : "rewrite_failed";
+          console.log(`[scan] rewrite-rejected ${errMessage.slice(0, 200)}`);
           send("rewrite", {
             skillsLine: "",
             bullets: [],
             drops: [],
             rejected: [],
             reconstructed: body.resume_text,
-            error: rewriteRes.reason instanceof Error ? rewriteRes.reason.message : "rewrite_failed",
+            allocations: [],
+            droppedRoles: [],
+            pageMode: "1page",
+            error: errMessage,
+            warning: "rewrite_failed_used_originals",
           });
         }
 
