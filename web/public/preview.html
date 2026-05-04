@@ -3895,6 +3895,64 @@ function applyScanResult(result) {
   const verdictEl = $('.score-verdict');
   if (verdictEl && result.verdict) verdictEl.textContent = result.verdict;
 
+  /* "What I see" observations panel — generated from real scan signal,
+     not the hardcoded Logistics Coordinator demo copy. Hanus voice:
+     name the loose joint + name the specific missing terms. P2 fix
+     after the 2026-05-04 QA caught the homepage drift. */
+  const obsEl = document.querySelector('.observations p');
+  if (obsEl) {
+    const axes = result.axes || {};
+    const axisLabels = {
+      titleAnchoring: 'Your title anchoring is the loose joint here',
+      keywordSaturation: 'Vocabulary alignment is the loose joint here',
+      skillsStrength: 'Skills coverage is the loose joint here',
+      yearsExperience: 'Tenure shape is what the screener will pause on',
+      formatReadability: 'Format readability is the first thing to fix',
+      education: 'Education match is the gap that won\'t close with rewrite alone',
+    };
+    // Find weakest axis (lowest score). Tiebreak: order in axisLabels.
+    let weakestKey = null;
+    let weakestScore = Infinity;
+    for (const k of Object.keys(axisLabels)) {
+      const s = axes[k]?.score;
+      if (typeof s === 'number' && s < weakestScore) {
+        weakestScore = s;
+        weakestKey = k;
+      }
+    }
+    const missing = Array.isArray(result.missing) ? result.missing : [];
+    const matched = Array.isArray(result.matched) ? result.matched : [];
+    const totalKw = matched.length + missing.length;
+
+    let observation = '';
+    if (weakestKey) {
+      observation = axisLabels[weakestKey] + '.';
+    }
+    if (totalKw > 0 && missing.length > 0) {
+      // Show 3-5 specific missing terms so the user can SEE the gap.
+      const sample = missing.slice(0, 4).filter((w) => typeof w === 'string').join(', ');
+      observation += ` ${missing.length} of the JD's ${totalKw} keywords aren't in your resume yet`;
+      if (sample) observation += `, including: ${sample}`;
+      observation += '.';
+    } else if (totalKw > 0 && missing.length === 0) {
+      observation += ` Every JD keyword is already in your bullets. The rewrite tunes phrasing, not vocabulary.`;
+    }
+    if (Array.isArray(result.rewrites) && result.rewrites.length > 0) {
+      const accepted = result.rewrites.filter((r) => r && !r.rejected && r.reframed).length;
+      if (accepted > 0) {
+        observation += ` ${accepted} bullet${accepted === 1 ? '' : 's'} ready below, sourced from your work. No fabrications.`;
+      }
+    }
+    if (result.warning === 'rewrite_unparsable_used_originals' || result.warning === 'rewrite_empty_used_originals') {
+      observation = `I couldn\'t reframe today, so I kept your originals trimmed to a one-page budget. Try once more, or click below to download what you have.`;
+    } else if (result.warning === 'rewrite_failed_used_originals') {
+      observation = `Something failed on my end, so the rewrite didn\'t land. Your originals are below; try again in a moment.`;
+    }
+    if (observation.trim().length > 0) {
+      obsEl.textContent = observation.trim();
+    }
+  }
+
   /* breakdown bars — driven directly from the API's 6-axis payload.
      Each row carries data-axis matching one of the API axis keys; we look
      up result.axes[axisKey].score (0-10) and render it as a 0-100 bar.
