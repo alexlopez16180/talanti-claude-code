@@ -354,19 +354,83 @@ function scoreEducation(resume: string, jd: string): AxisScore {
 
 // ─── Composer ───────────────────────────────────────────────────────
 
+// Per-axis Hanus-voice flavor used to vary verdict copy by what's actually
+// dragging the score. Each entry is keyed by the weakest axis name.
+// Three tones per band so identical (composite, weakest) pairs don't always
+// produce the same text — picked deterministically by composite hash.
+const WEAKEST_FLAVOR: Record<keyof ScoreBreakdown["axes"], string[]> = {
+  titleAnchoring: [
+    "The most-recent title doesn't echo the JD title — that's the first thing the screener compares.",
+    "Title overlap is thin. The recent role reads as adjacent, not the same job.",
+    "The header line of your most recent role reads as a different job to the screener.",
+  ],
+  keywordSaturation: [
+    "The vocabulary the screener is looking for isn't in the resume yet.",
+    "JD terms are missing — not the work, just the words.",
+    "Keyword overlap is the loose joint here.",
+  ],
+  skillsStrength: [
+    "Specific skills the JD names aren't called out where a screener would find them.",
+    "The skills line could carry more JD-named tools.",
+    "Stated requirements aren't visible in the resume in the form they're listed in the JD.",
+  ],
+  yearsExperience: [
+    "Tenure shape doesn't quite line up with what's asked.",
+    "Years-in-role count is a thinner signal here than it should be.",
+    "The implied years for this role don't read clean from the dates.",
+  ],
+  formatReadability: [
+    "The format itself is fighting the parser before the content gets read.",
+    "Structure costs you points before vocabulary does.",
+    "Section structure is the first thing to fix — it changes everything downstream.",
+  ],
+  education: [
+    "Education credential doesn't match what the JD asks for.",
+    "Degree level is the gap that won't close with rewrite alone.",
+    "The JD's degree ask isn't met as written.",
+  ],
+};
+
+function pickFlavor(composite: number, axis: keyof ScoreBreakdown["axes"]): string {
+  const bank = WEAKEST_FLAVOR[axis];
+  // Stable but varied: index by composite × 100 mod bank length.
+  const idx = Math.abs(Math.round(composite * 100)) % bank.length;
+  return bank[idx]!;
+}
+
 function verdictFor(composite: number, axes: ScoreBreakdown["axes"]): string {
-  // Hanus-voice verdict tied to the lowest axis.
+  // Find the weakest axis (lowest score). Hanus-voice verdict varies by both
+  // composite band AND which axis is dragging — so two 9.5 scores with
+  // different weak axes don't read identically.
   const sorted = (Object.entries(axes) as [keyof typeof axes, AxisScore][])
     .sort((a, b) => a[1].score - b[1].score);
-  const weakest = sorted[0];
+  const weakestKey = sorted[0]![0];
+  const weakestScore = sorted[0]![1].score;
+  const flavor = pickFlavor(composite, weakestKey);
 
-  if (composite >= 8.5) return "Strong match. The vocabulary already lines up.";
-  if (composite >= 7.0) {
-    return `Solid foundation. ${weakest[0] === "keywordSaturation" ? "A handful of bullets need re-pointing." : "One axis is dragging the score: " + weakest[0] + "."}`;
+  // 7 bands × 3 axis-keyed flavors → 21 unique outputs, plus the rare
+  // "everything strong" path when the weakest axis is itself ≥8.
+  if (composite >= 9.5) {
+    if (weakestScore >= 8) return "Near-exact fit. The screener will read this resume as the answer to this JD.";
+    return `Very strong match overall. ${flavor}`;
   }
-  if (composite >= 5.5) return "The work is here. The vocabulary isn't, yet.";
-  if (composite >= 4.0) return "Wider gap than usual. Worth doing the rewrite.";
-  return "The screening software won't see what you've actually done. Let's fix that.";
+  if (composite >= 8.5) {
+    if (weakestScore >= 7) return "Strong match. The vocabulary already lines up — the rewrite will sharpen, not move, the score.";
+    return `Strong match overall. ${flavor}`;
+  }
+  if (composite >= 7.5) {
+    return `Solid match. ${flavor}`;
+  }
+  if (composite >= 6.5) {
+    return `The foundation is here. ${flavor}`;
+  }
+  if (composite >= 5.5) {
+    return `The work is here. The vocabulary isn't, yet. ${flavor}`;
+  }
+  if (composite >= 4.0) {
+    return `Wider gap than usual. ${flavor} Worth the full rewrite, not a tune.`;
+  }
+  return `The screening software won't see what you've actually done. ${flavor} Let's fix that.`;
 }
 
 /**
