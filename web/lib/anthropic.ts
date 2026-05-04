@@ -1,23 +1,52 @@
 // Single shared Anthropic client. Server-only.
+//
+// IMPORTANT: read ANTHROPIC_API_KEY lazily at first use, NOT at module load.
+// Next.js 16 + Turbopack may evaluate this module before .env.local is wired
+// into process.env, which previously cached an Anthropic client with
+// apiKey: "missing" on globalThis and broke every subsequent request even
+// after the env loaded. Lazy read fixes that — and also lets HMR pick up
+// env changes without a hard restart.
 
 import Anthropic from "@anthropic-ai/sdk";
 
-const apiKey = process.env.ANTHROPIC_API_KEY;
+const globalForAnthropic = globalThis as unknown as {
+  _talantiAnthropic?: Anthropic;
+  _talantiAnthropicKey?: string;
+};
 
-if (!apiKey && process.env.NODE_ENV !== "test") {
-  // eslint-disable-next-line no-console
-  console.warn("[anthropic] ANTHROPIC_API_KEY not set — scan endpoint will fail until configured.");
+function getClient(): Anthropic {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey && process.env.NODE_ENV !== "test") {
+    // Throw at call time so route handlers can surface "rewrite_failed" to
+    // the SSE stream — silent fallback to "missing" produced 98-scored
+    // resumes with empty rewrites in earlier QA. Loud fail beats silent fail.
+    throw new Error(
+      "ANTHROPIC_API_KEY not set. Configure it in .env.local (dev) or your hosting env (prod) and restart.",
+    );
+  }
+  // Reuse the cached client only if the key hasn't changed since last call.
+  if (
+    globalForAnthropic._talantiAnthropic &&
+    globalForAnthropic._talantiAnthropicKey === apiKey
+  ) {
+    return globalForAnthropic._talantiAnthropic;
+  }
+  const client = new Anthropic({ apiKey: apiKey ?? "missing" });
+  if (process.env.NODE_ENV !== "production") {
+    globalForAnthropic._talantiAnthropic = client;
+    globalForAnthropic._talantiAnthropicKey = apiKey;
+  }
+  return client;
 }
 
-const globalForAnthropic = globalThis as unknown as { _talantiAnthropic?: Anthropic };
-
-export const anthropic =
-  globalForAnthropic._talantiAnthropic ??
-  new Anthropic({ apiKey: apiKey ?? "missing" });
-
-if (process.env.NODE_ENV !== "production") {
-  globalForAnthropic._talantiAnthropic = anthropic;
-}
+// Proxy that defers to getClient() on every access. Existing call sites that
+// do `anthropic.messages.create(...)` continue to work unchanged — the proxy
+// resolves `messages` lazily so each call sees the current env.
+export const anthropic: Anthropic = new Proxy({} as Anthropic, {
+  get(_target, prop, receiver) {
+    return Reflect.get(getClient(), prop, receiver);
+  },
+});
 
 // ─── Retry/backoff wrapper ─────────────────────────────────────────
 // Decided in /plan-eng-review 2026-05-03 (Section 4 issue 1).
