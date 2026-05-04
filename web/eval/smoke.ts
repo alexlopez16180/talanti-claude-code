@@ -37,6 +37,7 @@ import { detectGap } from "../lib/gap-detect";
 import { scoreResumeDeterministic } from "../lib/scoring/deterministic";
 import { enrichBulletsWithOriginal } from "../lib/bullet-enrich";
 import { renderResumeToPdf } from "../lib/pdf/render";
+import { renderResumeWithPageFit } from "../lib/pdf/fit-page";
 import { parseResumeText } from "../lib/pdf/parse";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -181,13 +182,18 @@ async function main() {
       );
 
       if (parseOk) {
-        const pdf = await renderResumeToPdf(data, { timeoutMs: 30_000 });
+        // Use the fit-page wrapper so the smoke exercises the retry loop.
+        // pageMode comes from the rewrite's allocation policy.
+        const desiredMode = rewrite?.pageMode ?? "1page";
+        const fit = await renderResumeWithPageFit(data, desiredMode, 30_000);
         const pdfPath = "/tmp/talanti-smoke.pdf";
-        await writeFile(pdfPath, pdf);
+        await writeFile(pdfPath, fit.pdf);
+        const pdf = fit.pdf;
         record(
-          "renderResumeToPdf",
-          pdf.byteLength > 2000,
-          `${pdf.byteLength} bytes → ${pdfPath}`,
+          "renderResumeWithPageFit",
+          pdf.byteLength > 2000 &&
+            (fit.pageMode === "1page" ? fit.pages === 1 : fit.pages >= 1),
+          `${pdf.byteLength} bytes, ${fit.pages} page${fit.pages === 1 ? "" : "s"}, mode=${fit.pageMode}${fit.retried ? " (retried)" : ""} → ${pdfPath}`,
           Date.now() - t0,
         );
 

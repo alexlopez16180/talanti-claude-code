@@ -147,6 +147,7 @@ export async function POST(req: Request) {
             drops: r.drops,
             rejected: r.rejected,
             reconstructed: r.reconstructed,
+            pageMode: r.pageMode,
             // Allocation breakdown — surfaces the policy-driven bullet
             // counts to the UI so users can see why each role got the
             // bullets it got. Trimmed to display-friendly fields only.

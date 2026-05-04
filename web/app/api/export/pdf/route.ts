@@ -9,7 +9,7 @@
 // callers get 401 with a friendly redirect hint.
 
 import { SESSION_COOKIE_NAME, userFromSessionToken } from "@/lib/auth";
-import { renderResumeToPdf } from "@/lib/pdf/render";
+import { renderResumeWithPageFit } from "@/lib/pdf/fit-page";
 import { parseResumeText } from "@/lib/pdf/parse";
 import type { ResumeData } from "@/lib/pdf/types";
 
@@ -17,8 +17,8 @@ export const runtime = "nodejs"; // chromium-min is not Edge-compatible
 export const maxDuration = 60; // Vercel Pro: 60s function budget
 
 type Body =
-  | { resume: ResumeData; filename?: string }
-  | { resumeText: string; filename?: string };
+  | { resume: ResumeData; filename?: string; pageMode?: "1page" | "2page" }
+  | { resumeText: string; filename?: string; pageMode?: "1page" | "2page" };
 
 function readCookie(req: Request, name: string): string | undefined {
   const cookie = req.headers.get("cookie") ?? "";
@@ -87,9 +87,23 @@ export async function POST(req: Request) {
     );
   }
 
+  // Page-mode default: 2-page if more than 14 bullets total, else 1-page.
+  // Caller can override via body.pageMode. The fit-page module verifies
+  // the rendered PDF matches the desired mode and retries with a trimmed
+  // bullet count if not (e.g., 1-page that overflowed, or 2-page where
+  // page 2 came out sparse).
+  const totalBullets = data.experience.reduce((s, r) => s + r.bullets.length, 0);
+  const desiredMode: "1page" | "2page" =
+    body.pageMode ?? (totalBullets > 14 ? "2page" : "1page");
+
   let pdf: Uint8Array;
+  let pages = 1;
+  let retried = false;
   try {
-    pdf = await renderResumeToPdf(data);
+    const fit = await renderResumeWithPageFit(data, desiredMode);
+    pdf = fit.pdf;
+    pages = fit.pages;
+    retried = fit.retried;
   } catch (err) {
     const msg = err instanceof Error ? err.message : "render_failed";
     return Response.json(
@@ -110,6 +124,9 @@ export async function POST(req: Request) {
       "Content-Disposition": `attachment; filename="${filename}"`,
       "Cache-Control": "private, no-store",
       "Content-Length": String(pdf.byteLength),
+      // Diagnostic headers for debugging page fit in prod.
+      "X-Talanti-Pages": String(pages),
+      "X-Talanti-Retried": retried ? "true" : "false",
     },
   });
 }

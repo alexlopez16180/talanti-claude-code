@@ -4031,6 +4031,9 @@ function renderReviewCards(rewrites, allRejected) {
       const scan = window.__talantiScan && window.__talantiScan.result;
       const resumeText = (scan && scan.rewrite && scan.rewrite.reconstructed)
         || ($('#resume-input')?.value || '');
+      // Forward the rewrite-decided page mode so the export honors the
+      // same 1-page vs 2-page choice as the budget policy upstream.
+      const pageMode = (scan && scan.rewrite && scan.rewrite.pageMode) || '1page';
       if (!resumeText || resumeText.trim().length < 40) {
         dlMsg.textContent = 'Nothing to export yet.';
         return;
@@ -4041,7 +4044,7 @@ function renderReviewCards(rewrites, allRejected) {
         const res = await fetch('/api/export/pdf', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ resumeText }),
+          body: JSON.stringify({ resumeText, pageMode }),
         });
         if (res.status === 401) {
           dlMsg.innerHTML = 'Sign in to download. <a href="/sign-in" style="color: var(--accent-deep); text-decoration: underline;">Sign in →</a>';

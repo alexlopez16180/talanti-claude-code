@@ -104,6 +104,7 @@ export async function POST(req: Request) {
         drops: rewrite.drops,
         rejected: rewrite.rejected,
         reconstructed: rewrite.reconstructed,
+        pageMode: rewrite.pageMode,
         allocations: rewrite.allocations.map((a) => ({
           headerText: a.headerText.slice(0, 80),
           originalBulletCount: a.originalBulletCount,

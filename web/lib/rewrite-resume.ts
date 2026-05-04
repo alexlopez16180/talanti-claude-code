@@ -21,6 +21,7 @@ import {
   extractRoleBlocks,
   formatBudgetForPrompt,
   type BulletAllocation,
+  type PageMode,
 } from "./bullet-budget";
 
 export type RewrittenBullet = {
@@ -44,6 +45,8 @@ export type RewriteResumeResult = {
   latencyMs: number;
   // Bullet allocation policy applied. Empty if no Experience section detected.
   allocations: BulletAllocation[];
+  // Auto-selected target layout. PDF renderer honors this for page-break CSS.
+  pageMode: PageMode;
 };
 
 type RewriteJsonPayload = {
@@ -101,11 +104,12 @@ export async function rewriteResume(args: {
       : "";
 
   // Deterministic per-role bullet allocation. Recency × JD relevance,
-  // capped to a single-page budget. The LLM honors these caps strictly;
-  // we also enforce them post-parse as defense in depth.
+  // capped to a single- or double-page budget (auto-decided based on
+  // role count + natural budget size). The LLM honors these caps
+  // strictly; we also enforce them post-parse as defense in depth.
   const roleBlocks = extractRoleBlocks(args.resumeText);
-  const allocations = allocateBullets(roleBlocks, args.jobDescription);
-  const budgetBlock = formatBudgetForPrompt(allocations);
+  const { allocations, pageMode } = allocateBullets(roleBlocks, args.jobDescription);
+  const budgetBlock = formatBudgetForPrompt(allocations, pageMode);
 
   const userBlocks = [
     cacheBlock(`=== PATTERN TAXONOMY ===\n${taxonomy}`),
@@ -180,6 +184,7 @@ export async function rewriteResume(args: {
       usage,
       latencyMs,
       allocations,
+      pageMode,
     };
   }
 
@@ -278,6 +283,7 @@ export async function rewriteResume(args: {
     usage,
     latencyMs,
     allocations,
+    pageMode,
   };
 }
 

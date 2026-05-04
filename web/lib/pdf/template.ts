@@ -193,11 +193,29 @@ html, body {
 .section-title { break-after: avoid; }
 .role-head, .edu-head, .proj-head { break-after: avoid; }
 .bullets li { break-inside: avoid; }
+
+/* 2-page mode: force EDUCATION onto page 2 so the page break lands on a
+   section boundary, not mid-role. Single-page mode leaves natural flow. */
+.section.section-page2 {
+  page-break-before: always;
+  break-before: page;
+}
 `;
 
-export function renderResumeHtml(data: ResumeData): string {
+export type RenderTemplateOptions = {
+  // "1page": no forced breaks, all sections in natural flow.
+  // "2page": forces EDUCATION onto page 2 via page-break-before. The
+  //          allocation policy upstream sized the bullet count to fill
+  //          page 1 + most of page 2 with the experience section, then
+  //          education lands cleanly on page 2 (not orphaned at the
+  //          bottom of page 1, not stranded in 1.x-page territory).
+  pageMode?: "1page" | "2page";
+};
+
+export function renderResumeHtml(data: ResumeData, opts: RenderTemplateOptions = {}): string {
   const c = data.contact;
   const sections: string[] = [];
+  const isTwoPage = opts.pageMode === "2page";
 
   // Section order: Summary → Skills → Experience → Projects → Education
   // → Certifications.
@@ -259,8 +277,12 @@ export function renderResumeHtml(data: ResumeData): string {
         return `<div class="edu">\n  ${head}\n  ${meta}\n</div>`;
       })
       .join("\n");
+    // 2-page mode: stamp section-page2 to force a page break before
+    // EDUCATION. ATS parsers honor source order regardless of CSS page
+    // breaks, so this is purely visual cleanup.
+    const twoPageClass = isTwoPage ? " section-page2" : "";
     sections.push(
-      `<div class="section">\n  <div class="section-title">Education</div>\n${inner}\n</div>`,
+      `<div class="section${twoPageClass}">\n  <div class="section-title">Education</div>\n${inner}\n</div>`,
     );
   }
 

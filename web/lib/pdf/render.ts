@@ -83,15 +83,17 @@ function detectLocalChrome(): string | null {
 }
 
 export type RenderOptions = {
-  // Reserved for future: timeout, watermark, etc.
   timeoutMs?: number;
+  // "1page" (default) or "2page". Controls the page-break-before CSS
+  // on EDUCATION. Auto-selected upstream by the allocation policy.
+  pageMode?: "1page" | "2page";
 };
 
 export async function renderResumeToPdf(
   data: ResumeData,
   opts: RenderOptions = {},
 ): Promise<Uint8Array> {
-  const html = renderResumeHtml(data);
+  const html = renderResumeHtml(data, { pageMode: opts.pageMode });
   const browser = await getBrowser();
   try {
     const page = await browser.newPage();

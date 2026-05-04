@@ -3,8 +3,9 @@
 // Goal: prove the deterministic policy delivers what we claim:
 //   - Most-recent role gets the most bullets
 //   - High-relevance roles keep their cap; low-relevance get squeezed
-//   - Total bullets across all roles ≤ PAGE_BUDGET (12)
-//   - When total budget would be exceeded, oldest + lowest-relevance trim first
+//   - 1-page mode caps at 10 bullets; 2-page mode caps at 18 with min 14
+//   - Mode auto-selects based on role count + natural budget
+//   - When total exceeds cap, oldest + lowest-relevance trim first
 //   - Trimmed roles still appear in the result with targetBullets=0
 
 import { describe, expect, it } from "bun:test";
@@ -84,23 +85,24 @@ describe("extractRoleBlocks", () => {
 describe("allocateBullets — paid acquisition JD against marketing-history resume", () => {
   it("most-recent role gets the most bullets", () => {
     const roles = extractRoleBlocks(RESUME_5_ROLES);
-    const allocs = allocateBullets(roles, PAID_ACQUISITION_JD);
+    const { allocations: allocs, pageMode } = allocateBullets(roles, PAID_ACQUISITION_JD);
     const allCounts = allocs.map((a) => a.targetBullets);
     expect(allocs[0].targetBullets).toBeGreaterThanOrEqual(
       Math.max(...allCounts.slice(1)),
     );
   });
 
-  it("total bullets ≤ 12 (single-page budget)", () => {
+  it("5-role resume goes to 1-page mode with cap ≤ 10", () => {
     const roles = extractRoleBlocks(RESUME_5_ROLES);
-    const allocs = allocateBullets(roles, PAID_ACQUISITION_JD);
+    const { allocations: allocs, pageMode } = allocateBullets(roles, PAID_ACQUISITION_JD);
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
-    expect(total).toBeLessThanOrEqual(12);
+    expect(pageMode).toBe("1page");
+    expect(total).toBeLessThanOrEqual(10);
   });
 
   it("never allocates more bullets than the role originally had", () => {
     const roles = extractRoleBlocks(RESUME_5_ROLES);
-    const allocs = allocateBullets(roles, PAID_ACQUISITION_JD);
+    const { allocations: allocs, pageMode } = allocateBullets(roles, PAID_ACQUISITION_JD);
     for (const a of allocs) {
       expect(a.targetBullets).toBeLessThanOrEqual(a.originalBulletCount);
     }
@@ -108,13 +110,13 @@ describe("allocateBullets — paid acquisition JD against marketing-history resu
 
   it("returns one allocation per role", () => {
     const roles = extractRoleBlocks(RESUME_5_ROLES);
-    const allocs = allocateBullets(roles, PAID_ACQUISITION_JD);
+    const { allocations: allocs, pageMode } = allocateBullets(roles, PAID_ACQUISITION_JD);
     expect(allocs).toHaveLength(roles.length);
   });
 
   it("oldest role gets the fewest bullets (recency hierarchy)", () => {
     const roles = extractRoleBlocks(RESUME_5_ROLES);
-    const allocs = allocateBullets(roles, PAID_ACQUISITION_JD);
+    const { allocations: allocs, pageMode } = allocateBullets(roles, PAID_ACQUISITION_JD);
     expect(allocs[allocs.length - 1].targetBullets).toBeLessThanOrEqual(
       allocs[0].targetBullets,
     );
@@ -122,7 +124,7 @@ describe("allocateBullets — paid acquisition JD against marketing-history resu
 
   it("relevance score correlates with bullets — paid roles outrank brand roles", () => {
     const roles = extractRoleBlocks(RESUME_5_ROLES);
-    const allocs = allocateBullets(roles, PAID_ACQUISITION_JD);
+    const { allocations: allocs, pageMode } = allocateBullets(roles, PAID_ACQUISITION_JD);
     // Paid acquisition role (index 0, Acme) should outrank Brand Specialist (index 3, Delta).
     const acme = allocs.find((a) => a.headerText.includes("Acme"))!;
     const delta = allocs.find((a) => a.headerText.includes("Delta"))!;
@@ -131,57 +133,117 @@ describe("allocateBullets — paid acquisition JD against marketing-history resu
   });
 });
 
-describe("allocateBullets — page budget enforcement", () => {
-  it("trims to 12 even when raw caps would emit more", () => {
-    // Build a synthetic resume where every role is high-relevance and
-    // has 5 bullets — raw caps sum to 5+4+3+2+2 = 16 → must trim to 12.
-    const inflated = `Name
+describe("allocateBullets — page mode selection", () => {
+  // Synthetic: 5 high-relevance roles, all with 5 bullets each.
+  // Natural cap-sum = 5+4+3+2+2 = 16 > NATURAL_TRIGGER_2(14) → 2-page mode.
+  const INFLATED_5 = `Name
 test@example.com
 
 EXPERIENCE
 
 Acme Co
 Engineer 2024 — Present
-- Built React app
-- Built React app
-- Built React app
-- Built React app
-- Built React app
+- Built React app for Meta
+- Built React app for Google
+- Built React app for AWS
+- Built React app for Stripe
+- Built React app for Vercel
 
 Beta Co
 Engineer 2022 — 2024
-- Built React app
-- Built React app
-- Built React app
-- Built React app
+- Built React app for Meta
+- Built React app for Google
+- Built React app for AWS
+- Built React app for Stripe
 
 Gamma Co
 Engineer 2020 — 2022
-- Built React app
-- Built React app
-- Built React app
+- Built React app for Meta
+- Built React app for Google
+- Built React app for AWS
 
 Delta Co
 Engineer 2018 — 2020
-- Built React app
-- Built React app
+- Built React app for Meta
+- Built React app for Google
 
 Epsilon Co
 Engineer 2016 — 2018
-- Built React app
-- Built React app
+- Built React app for Meta
+- Built React app for Google
 `;
-    const roles = extractRoleBlocks(inflated);
-    const allocs = allocateBullets(roles, "Need a React engineer who built React apps.");
+
+  it("inflated 5-role high-relevance resume triggers 2-page mode", () => {
+    const roles = extractRoleBlocks(INFLATED_5);
+    const { allocations: allocs, pageMode } = allocateBullets(roles, "Need a React engineer who built React apps for Meta, Google, AWS, Stripe.");
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
-    expect(total).toBeLessThanOrEqual(12);
+    expect(pageMode).toBe("2page");
+    expect(total).toBeGreaterThanOrEqual(14); // MIN_2PAGE
+    expect(total).toBeLessThanOrEqual(18); // PAGE_BUDGET_2
+  });
+
+  it("6+ role resume triggers 2-page mode regardless of natural sum", () => {
+    const sixRoles = INFLATED_5 + `
+Zeta Co
+Engineer 2014 — 2016
+- One bullet
+- Two bullets
+`;
+    const roles = extractRoleBlocks(sixRoles);
+    expect(roles.length).toBe(6);
+    const { pageMode } = allocateBullets(roles, "React Meta Google");
+    expect(pageMode).toBe("2page");
+  });
+
+  it("falls back to 1-page if 2-page would yield sparse page 2", () => {
+    // 6 roles but each with only 1 thin low-relevance bullet → natural
+    // total small, would make page 2 sparse. Should collapse.
+    const thin6 = `Name
+test@example.com
+
+EXPERIENCE
+
+Acme Co
+Engineer 2024 — Present
+- Did stuff
+
+Beta Co
+Engineer 2022 — 2024
+- Did stuff
+
+Gamma Co
+Engineer 2020 — 2022
+- Did stuff
+
+Delta Co
+Engineer 2018 — 2020
+- Did stuff
+
+Epsilon Co
+Engineer 2016 — 2018
+- Did stuff
+
+Zeta Co
+Engineer 2014 — 2016
+- Did stuff
+`;
+    const roles = extractRoleBlocks(thin6);
+    const { pageMode, allocations: allocs } = allocateBullets(roles, "React engineer wanted.");
+    const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
+    // Either: 1-page mode (correct fallback), or 2-page mode with ≥14 bullets.
+    if (pageMode === "2page") {
+      expect(total).toBeGreaterThanOrEqual(14);
+    } else {
+      expect(pageMode).toBe("1page");
+      expect(total).toBeLessThanOrEqual(10);
+    }
   });
 });
 
 describe("formatBudgetForPrompt", () => {
   it("renders a per-role human-readable instruction block", () => {
     const roles = extractRoleBlocks(RESUME_5_ROLES);
-    const allocs = allocateBullets(roles, PAID_ACQUISITION_JD);
+    const { allocations: allocs, pageMode } = allocateBullets(roles, PAID_ACQUISITION_JD);
     const text = formatBudgetForPrompt(allocs);
     expect(text).toContain("BULLET BUDGET");
     expect(text).toContain("Acme");
