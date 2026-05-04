@@ -92,12 +92,20 @@ describe("allocateBullets — paid acquisition JD against marketing-history resu
     );
   });
 
-  it("5-role resume goes to 1-page mode with cap ≤ 10", () => {
+  it("5-role resume goes to 1-page mode with cap ≤ 12", () => {
     const roles = extractRoleBlocks(RESUME_5_ROLES);
     const { allocations: allocs, pageMode } = allocateBullets(roles, PAID_ACQUISITION_JD);
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
     expect(pageMode).toBe("1page");
-    expect(total).toBeLessThanOrEqual(10);
+    expect(total).toBeLessThanOrEqual(12);
+  });
+
+  it("every kept role has at least 1 bullet — no header-only roles", () => {
+    const roles = extractRoleBlocks(RESUME_5_ROLES);
+    const { allocations: allocs } = allocateBullets(roles, PAID_ACQUISITION_JD);
+    for (const a of allocs) {
+      expect(a.targetBullets).toBeGreaterThanOrEqual(1);
+    }
   });
 
   it("never allocates more bullets than the role originally had", () => {
@@ -173,25 +181,32 @@ Engineer 2016 — 2018
 - Built React app for Google
 `;
 
-  it("inflated 5-role high-relevance resume triggers 2-page mode", () => {
+  it("5-role resume with 16 natural bullets stays on 1 page (matches cowork)", () => {
+    // cowork-shipped 5-role resumes are 10-12 bullets on 1 page. We
+    // trim, not split. 2-page mode is reserved for 7+ roles.
     const roles = extractRoleBlocks(INFLATED_5);
     const { allocations: allocs, pageMode } = allocateBullets(roles, "Need a React engineer who built React apps for Meta, Google, AWS, Stripe.");
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
-    expect(pageMode).toBe("2page");
-    expect(total).toBeGreaterThanOrEqual(14); // MIN_2PAGE
-    expect(total).toBeLessThanOrEqual(18); // PAGE_BUDGET_2
+    expect(pageMode).toBe("1page");
+    expect(total).toBeLessThanOrEqual(12);
+    // Every kept role has ≥ 1 bullet (no header-only).
+    for (const a of allocs) expect(a.targetBullets).toBeGreaterThanOrEqual(1);
   });
 
-  it("6+ role resume triggers 2-page mode regardless of natural sum", () => {
-    const sixRoles = INFLATED_5 + `
+  it("7+ role resume triggers 2-page mode regardless of natural sum", () => {
+    const sevenRoles = INFLATED_5 + `
 Zeta Co
 Engineer 2014 — 2016
-- One bullet
-- Two bullets
+- React Meta engineer
+- React Google engineer
+
+Eta Co
+Engineer 2012 — 2014
+- React AWS engineer
 `;
-    const roles = extractRoleBlocks(sixRoles);
-    expect(roles.length).toBe(6);
-    const { pageMode } = allocateBullets(roles, "React Meta Google");
+    const roles = extractRoleBlocks(sevenRoles);
+    expect(roles.length).toBe(7);
+    const { pageMode } = allocateBullets(roles, "React Meta Google AWS engineer");
     expect(pageMode).toBe("2page");
   });
 
@@ -237,6 +252,35 @@ Engineer 2014 — 2016
       expect(pageMode).toBe("1page");
       expect(total).toBeLessThanOrEqual(10);
     }
+  });
+});
+
+describe("allocateBullets — role drop behavior (matches cowork pattern)", () => {
+  it("drops lowest-relevance roles entirely when forced over budget", () => {
+    // 14 roles, each with 1 thin bullet. 14 > PAGE_BUDGET_1 (12), and
+    // every role is at floor 1, so trim has to drop full roles.
+    const lines: string[] = ["Name", "test@example.com", "", "EXPERIENCE", ""];
+    for (let i = 0; i < 14; i++) {
+      const yearStart = 2024 - i;
+      lines.push(`Company ${i}`);
+      lines.push(`Engineer ${yearStart} — ${yearStart + 1}`);
+      lines.push(`- Did stuff at company ${i}`);
+      lines.push("");
+    }
+    const text = lines.join("\n") + "EDUCATION\nB.S., MIT\n";
+    const roles = extractRoleBlocks(text);
+    expect(roles.length).toBeGreaterThanOrEqual(13);
+    const { allocations: allocs, droppedRoles, pageMode } = allocateBullets(roles, "Engineer doing stuff");
+    // Every kept role has ≥ 1 bullet. No header-only.
+    for (const a of allocs) expect(a.targetBullets).toBeGreaterThanOrEqual(1);
+    // Some roles got dropped (cowork pattern).
+    expect(droppedRoles.length).toBeGreaterThan(0);
+    // Total fits the budget.
+    const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
+    const cap = pageMode === "2page" ? 22 : 12;
+    expect(total).toBeLessThanOrEqual(cap);
+    // Most-recent role (Company 0) stayed.
+    expect(allocs.find((a) => a.headerText.includes("Company 0"))).toBeDefined();
   });
 });
 

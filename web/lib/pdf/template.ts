@@ -239,9 +239,14 @@ export function renderResumeHtml(data: ResumeData, opts: RenderTemplateOptions =
     );
   }
 
-  if (data.experience.length) {
+  // Filter out roles with zero bullets — the cowork shipping pattern
+  // never renders header-only roles. Roles with empty bullets are
+  // dropped from the rewrite upstream; if any survive to here (caller
+  // passed structured data with empty bullets), we drop them visually.
+  const visibleRoles = data.experience.filter((r) => r.bullets.length > 0);
+  if (visibleRoles.length > 0) {
     sections.push(
-      `<div class="section">\n  <div class="section-title">Experience</div>\n${data.experience.map(renderRole).join("\n")}\n</div>`,
+      `<div class="section">\n  <div class="section-title">Experience</div>\n${visibleRoles.map(renderRole).join("\n")}\n</div>`,
     );
   }
 

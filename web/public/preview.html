@@ -3979,6 +3979,7 @@ function renderReviewCards(rewrites, allRejected) {
   // can see WHY each role got the bullets it did. The policy is
   // recency × relevance × max_per_role with a 12-bullet page cap.
   const allocations = (window.__talantiScan?.result?.rewrite?.allocations) || [];
+  const droppedRoles = (window.__talantiScan?.result?.rewrite?.droppedRoles) || [];
   const totalAllocated = allocations.reduce((s, a) => s + (a.targetBullets || 0), 0);
   const allocationExplainer = allocations.length > 0 ? `
     <details class="review-card" style="background: var(--bg-elevated, #ECE4D7); border: 1px solid var(--rule, #CFC4AE); padding: 14px 16px;">
@@ -4009,8 +4010,17 @@ function renderReviewCards(rewrites, allRejected) {
               </td>
             </tr>`;
           }).join('')}
+          ${droppedRoles.map(d => `
+            <tr style="border-bottom: 1px solid var(--rule, #CFC4AE); opacity: 0.5;">
+              <td style="padding: 8px 4px; text-decoration: line-through;">${escapeHtml(d.headerText.slice(0, 50))}${d.headerText.length > 50 ? '…' : ''}</td>
+              <td style="padding: 8px 4px; text-align: center; font-variant-numeric: tabular-nums;">${d.recencyWeight.toFixed(2)}</td>
+              <td style="padding: 8px 4px; text-align: center; color: var(--ink-faint, #8C8E83);">dropped</td>
+              <td style="padding: 8px 4px; text-align: center; color: var(--ink-faint, #8C8E83); font-size: 12px;">condensed</td>
+            </tr>
+          `).join('')}
         </tbody>
       </table>
+      ${droppedRoles.length > 0 ? `<p style="font-size: 12px; color: var(--ink-muted, #5C615A); margin: 10px 0 0;">${droppedRoles.length} earlier role${droppedRoles.length === 1 ? '' : 's'} condensed out of this version — they don't match this job's vocabulary closely enough to earn space against more recent work.</p>` : ''}
     </details>` : '';
 
   // Preserve the banner; replace the rest.

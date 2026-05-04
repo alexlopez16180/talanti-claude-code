@@ -45,6 +45,10 @@ export type RewriteResumeResult = {
   latencyMs: number;
   // Bullet allocation policy applied. Empty if no Experience section detected.
   allocations: BulletAllocation[];
+  // Roles dropped from the rewrite entirely — too low-relevance to fit
+  // within the page budget. Matches the cowork shipping pattern of
+  // dropping fully (not header-only) when relevance is insufficient.
+  droppedRoles: BulletAllocation[];
   // Auto-selected target layout. PDF renderer honors this for page-break CSS.
   pageMode: PageMode;
 };
@@ -104,12 +108,17 @@ export async function rewriteResume(args: {
       : "";
 
   // Deterministic per-role bullet allocation. Recency × JD relevance,
-  // capped to a single- or double-page budget (auto-decided based on
-  // role count + natural budget size). The LLM honors these caps
-  // strictly; we also enforce them post-parse as defense in depth.
+  // capped to a single- or double-page budget. Every kept role gets at
+  // least 1 bullet (high-relevance: 2). Roles that can't fit are
+  // dropped entirely — matches cowork shipping pattern (e.g., roveir
+  // drops Revol). The LLM honors caps strictly; we also enforce them
+  // post-parse as defense in depth.
   const roleBlocks = extractRoleBlocks(args.resumeText);
-  const { allocations, pageMode } = allocateBullets(roleBlocks, args.jobDescription);
-  const budgetBlock = formatBudgetForPrompt(allocations, pageMode);
+  const { allocations, droppedRoles, pageMode } = allocateBullets(
+    roleBlocks,
+    args.jobDescription,
+  );
+  const budgetBlock = formatBudgetForPrompt(allocations, pageMode, droppedRoles);
 
   const userBlocks = [
     cacheBlock(`=== PATTERN TAXONOMY ===\n${taxonomy}`),
@@ -184,6 +193,7 @@ export async function rewriteResume(args: {
       usage,
       latencyMs,
       allocations,
+      droppedRoles,
       pageMode,
     };
   }
@@ -218,6 +228,16 @@ export async function rewriteResume(args: {
     const lineRange = coerceLineRange(d.sourceLineRange);
     if (!lineRange) continue;
     drops.push({ sourceLineRange: lineRange, reason: typeof d.reason === "string" ? d.reason : "" });
+  }
+
+  // Roles dropped by the allocation policy: add their source-line
+  // ranges to drops BEFORE reconstruction so the dropped role's
+  // bullets and header are removed from the output document.
+  for (const dr of droppedRoles) {
+    drops.push({
+      sourceLineRange: [dr.headerStartLine, dr.bulletEndLine],
+      reason: "role_dropped_lower_priority",
+    });
   }
 
   // Defensive budget enforcement. The LLM is instructed to honor the
@@ -283,6 +303,7 @@ export async function rewriteResume(args: {
     usage,
     latencyMs,
     allocations,
+    droppedRoles,
     pageMode,
   };
 }

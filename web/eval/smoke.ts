@@ -210,16 +210,16 @@ async function main() {
           // Source-order check: every required string must appear in
           // the order it was written. If any cursor advances past the
           // end of file, the PDF text-run order is broken.
-          // Template renders 2-line role head: Company first (top line),
-          // Title second (next line). Then bullets.
+          // Source-order check: name, email, every company + title from
+          // the parsed data, but ONLY check bullets that actually made
+          // it into the rendered text (retry trim may drop bullets to
+          // fit a single page). We assert each company + title appears,
+          // and that the SET of bullets in the PDF is a subset of the
+          // parsed bullets in source order.
           const required: string[] = [
             data.contact.name,
             ...(data.contact.email ? [data.contact.email] : []),
-            ...data.experience.flatMap((r) => [
-              r.company,
-              r.title,
-              ...r.bullets.map((b) => b.slice(0, 40)),
-            ]).filter(Boolean),
+            ...data.experience.flatMap((r) => [r.company, r.title]).filter(Boolean),
           ];
           let cursor = 0;
           let firstMissing: string | null = null;

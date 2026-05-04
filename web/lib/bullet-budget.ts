@@ -23,32 +23,28 @@
 import { extractKeywordSignals } from "./scan";
 
 // Most-recent role first. Index 0 = current role.
-const RECENCY_WEIGHTS = [1.0, 0.85, 0.7, 0.55, 0.4];
-const MAX_PER_ROLE = [5, 4, 3, 2, 2]; // hard caps before relevance adjustment
+const RECENCY_WEIGHTS = [1.0, 0.85, 0.7, 0.55, 0.4, 0.3];
+const MAX_PER_ROLE = [5, 4, 3, 2, 2, 2]; // hard caps by recency rank
+
+// Floors. Calibrated against the cowork archive's shipped resumes,
+// which never go below 1 bullet on a kept role.
+const MIN_BULLETS_PER_ROLE = 1;
 const MIN_BULLETS_HIGH_RELEVANCE = 2;
 
-// Page-budget tiers — empirically calibrated for our typography
-// (10.5pt Helvetica, 0.5" margins, ~13.65pt line height).
+// Page-budget tiers — calibrated against actual shipped cowork resumes
+// (avg 10-12 bullets per page, 5-6 roles per resume).
 //
-// 10 bullets ≈ 9-10 wrapped lines + 5 role headers (2 lines each) +
-// skills line + tagline + contact + 3 section titles ≈ 38-40 lines,
-// inside the ~52-line page-1 capacity. Reliable single-page fit.
-//
-// 18 bullets ≈ 30 wrapped lines + same scaffolding ≈ 60 lines → fills
-// ~115% of one page → ~half of page 2 → comfortably 2 pages with a
-// page break before EDUCATION.
-//
-// MIN_2PAGE = 14 prevents the "1.x pages" failure mode: if we can't
-// hit 14 bullets honestly, we collapse back to single-page mode.
-const PAGE_BUDGET_1 = 10;
-const PAGE_BUDGET_2 = 18;
-const MIN_2PAGE = 14;
+// 12 bullets ≈ matches the average shipped 1-page resume (cookunity=10,
+// connected_creative=11, ebay=12, makeship=11, roveir=11).
+// 22 bullets ≈ comfortable 2-page resume with EDUCATION on page 2.
+// MIN_2PAGE = 16 prevents the "1.x pages" failure mode.
+const PAGE_BUDGET_1 = 12;
+const PAGE_BUDGET_2 = 22;
+const MIN_2PAGE = 16;
 
-// Auto-trigger thresholds for 2-page mode. If the user has ≥ 6 roles
-// OR the natural (un-capped) budget would exceed NATURAL_TRIGGER_2,
-// we switch to 2-page mode.
-const ROLES_TRIGGER_2 = 6;
-const NATURAL_TRIGGER_2 = 14;
+// Auto-trigger thresholds for 2-page mode.
+const ROLES_TRIGGER_2 = 7;
+const NATURAL_TRIGGER_2 = 16;
 
 export type PageMode = "1page" | "2page";
 
@@ -185,33 +181,38 @@ function tierize(scores: number[]): ("high" | "medium" | "low")[] {
 }
 
 // Apply the recency × relevance × max_per_role policy + page budget.
-// Returns the allocation list AND the page mode that was selected.
+// Returns the kept allocations, dropped roles, and the page mode that
+// was selected. Every kept role is guaranteed at least 1 bullet —
+// roles that couldn't fit at minimum allocation are dropped entirely
+// (matches the cowork archive's shipping pattern, e.g. roveir dropping
+// Revol when performance-marketing relevance was too low).
 export function allocateBullets(
   roles: RoleBlock[],
   jd: string,
-): { allocations: BulletAllocation[]; pageMode: PageMode } {
-  if (roles.length === 0) return { allocations: [], pageMode: "1page" };
+): { allocations: BulletAllocation[]; droppedRoles: BulletAllocation[]; pageMode: PageMode } {
+  if (roles.length === 0)
+    return { allocations: [], droppedRoles: [], pageMode: "1page" };
 
-  const relevanceScores = roles.map((r) => scoreRoleRelevance(r.bulletText + " " + r.headerText, jd));
+  const relevanceScores = roles.map((r) =>
+    scoreRoleRelevance(r.bulletText + " " + r.headerText, jd),
+  );
   const tiers = tierize(relevanceScores);
 
-  // First pass: target = min(originalBulletCount, max_per_role × tier_adj).
-  // Tier multiplier: high keeps cap, medium rounds down by 1, low forces 1.
+  // Initial allocation: target = original bullets capped by tier-adjusted
+  // recency cap. Floor is 1 (or 2 for high-relevance) but never above
+  // originalBulletCount.
   const initial = roles.map((r, i) => {
     const recencyIdx = Math.min(i, RECENCY_WEIGHTS.length - 1);
     const recencyWeight = RECENCY_WEIGHTS[recencyIdx]!;
     const cap = MAX_PER_ROLE[recencyIdx]!;
     const tier = tiers[i]!;
-    // Initial target = role's original bullets capped by recency-tier max.
-    // MIN_BULLETS_HIGH_RELEVANCE is a TRIM floor (used below), not an
-    // initial inflation — never claim more bullets than the role has.
     let target: number;
     if (tier === "high") {
       target = Math.min(r.originalBulletCount, cap);
     } else if (tier === "medium") {
       target = Math.min(r.originalBulletCount, Math.max(1, cap - 1));
     } else {
-      target = Math.min(r.originalBulletCount, 1);
+      target = Math.min(r.originalBulletCount, MIN_BULLETS_PER_ROLE);
     }
     return {
       ...r,
@@ -225,105 +226,126 @@ export function allocateBullets(
   const total = (xs: BulletAllocation[]) =>
     xs.reduce((s, r) => s + r.targetBullets, 0);
 
-  // Mode selection: 2-page mode triggers when natural content is too
-  // large to fit comfortably on 1 page. Single-page mode otherwise.
+  // Mode selection.
   const naturalTotal = total(initial);
   const wants2Page =
     roles.length >= ROLES_TRIGGER_2 || naturalTotal > NATURAL_TRIGGER_2;
-
-  // Edge case: if we'd be in 2-page mode but the natural total is
-  // below MIN_2PAGE (e.g., user has 6 roles each with 1-2 thin
-  // bullets), collapse back to single-page rather than ship a
-  // half-empty page 2.
   const pageMode: PageMode =
     wants2Page && naturalTotal >= MIN_2PAGE ? "2page" : "1page";
-  const cap = pageMode === "2page" ? PAGE_BUDGET_2 : PAGE_BUDGET_1;
 
-  // Trim from bottom (lowest recency × relevance) until total ≤ cap.
-  let working = [...initial];
-  while (total(working) > cap) {
-    let trimIdx = -1;
-    let trimScore = Infinity;
-    for (let i = 0; i < working.length; i++) {
-      const r = working[i]!;
-      const minForRole = r.relevanceTier === "high" ? MIN_BULLETS_HIGH_RELEVANCE : 0;
-      if (r.targetBullets <= minForRole) continue;
-      const score = r.recencyWeight * (r.relevanceScore + 0.01);
-      if (score < trimScore) {
-        trimScore = score;
-        trimIdx = i;
-      }
-    }
-    if (trimIdx < 0) break;
-    working[trimIdx] = {
-      ...working[trimIdx]!,
-      targetBullets: working[trimIdx]!.targetBullets - 1,
-    };
-  }
-
-  // If we landed in 2-page mode but trimming pushed us below MIN_2PAGE
-  // (rare — only if all roles hit their floors), retroactively flip
-  // to 1-page mode and re-cap so we don't ship a sparse page 2.
-  if (pageMode === "2page" && total(working) < MIN_2PAGE) {
-    return allocateBulletsAtMode(initial, "1page");
-  }
-
-  return { allocations: working, pageMode };
+  return trimToBudget(initial, pageMode);
 }
 
-// Internal helper: re-run the trim step at a forced mode. Used when the
-// auto-decision needs to fall back from 2-page to 1-page.
-function allocateBulletsAtMode(
+// Trim policy: remove bullets one at a time from the lowest-score role
+// that's still above its floor. When every kept role is at floor and
+// total still exceeds budget, drop the lowest-score role entirely and
+// continue. Returns kept + dropped lists.
+function trimToBudget(
   initial: BulletAllocation[],
   pageMode: PageMode,
-): { allocations: BulletAllocation[]; pageMode: PageMode } {
+): { allocations: BulletAllocation[]; droppedRoles: BulletAllocation[]; pageMode: PageMode } {
   const cap = pageMode === "2page" ? PAGE_BUDGET_2 : PAGE_BUDGET_1;
   const total = (xs: BulletAllocation[]) =>
     xs.reduce((s, r) => s + r.targetBullets, 0);
+  const floorFor = (r: BulletAllocation) =>
+    r.relevanceTier === "high"
+      ? MIN_BULLETS_HIGH_RELEVANCE
+      : MIN_BULLETS_PER_ROLE;
+  const score = (r: BulletAllocation) =>
+    r.recencyWeight * (r.relevanceScore + 0.01);
+
   let working = [...initial];
+  const dropped: BulletAllocation[] = [];
+
   while (total(working) > cap) {
+    // Pass 1: try to trim a bullet from a role above its floor.
     let trimIdx = -1;
     let trimScore = Infinity;
     for (let i = 0; i < working.length; i++) {
       const r = working[i]!;
-      const minForRole = r.relevanceTier === "high" ? MIN_BULLETS_HIGH_RELEVANCE : 0;
-      if (r.targetBullets <= minForRole) continue;
-      const score = r.recencyWeight * (r.relevanceScore + 0.01);
-      if (score < trimScore) {
-        trimScore = score;
+      if (r.targetBullets <= floorFor(r)) continue;
+      const s = score(r);
+      if (s < trimScore) {
+        trimScore = s;
         trimIdx = i;
       }
     }
-    if (trimIdx < 0) break;
-    working[trimIdx] = {
-      ...working[trimIdx]!,
-      targetBullets: working[trimIdx]!.targetBullets - 1,
-    };
+    if (trimIdx >= 0) {
+      working[trimIdx] = {
+        ...working[trimIdx]!,
+        targetBullets: working[trimIdx]!.targetBullets - 1,
+      };
+      continue;
+    }
+
+    // Pass 2: every kept role is at floor. Drop the lowest-score role
+    // entirely (matches cowork's "drop Revol on roveir" pattern).
+    let dropIdx = -1;
+    let dropScore = Infinity;
+    for (let i = 0; i < working.length; i++) {
+      const r = working[i]!;
+      // Refuse to drop a high-relevance role unless it's our last
+      // resort — drop low/medium first.
+      if (r.relevanceTier === "high" && working.some((x, j) => j !== i && x.relevanceTier !== "high")) {
+        continue;
+      }
+      const s = score(r);
+      if (s < dropScore) {
+        dropScore = s;
+        dropIdx = i;
+      }
+    }
+    if (dropIdx < 0) break; // nothing left to drop, give up
+    dropped.push({ ...working[dropIdx]!, targetBullets: 0 });
+    working.splice(dropIdx, 1);
   }
-  return { allocations: working, pageMode };
+
+  // 2-page fallback: if trimming pushed us below MIN_2PAGE, recurse
+  // through 1-page mode to avoid sparse page 2.
+  if (pageMode === "2page" && total(working) < MIN_2PAGE) {
+    return trimToBudget(initial, "1page");
+  }
+
+  return { allocations: working, droppedRoles: dropped, pageMode };
 }
 
 // Render the budget as a human-readable instruction block for the LLM.
 export function formatBudgetForPrompt(
   allocations: BulletAllocation[],
   pageMode: PageMode = "1page",
+  droppedRoles: BulletAllocation[] = [],
 ): string {
   if (allocations.length === 0) return "";
   const lines = allocations.map((a) => {
     const headerSnippet = a.headerText.replace(/\s+/g, " ").slice(0, 80);
-    return `- Lines ${a.headerStartLine}-${a.bulletEndLine} ("${headerSnippet}"): emit AT MOST ${a.targetBullets} bullet${a.targetBullets === 1 ? "" : "s"}`;
+    // "AT MOST N" preserves model judgment — picking 3 strong distinct
+    // bullets beats padding to N with weak ones. Matches the variance
+    // seen in cowork-shipped resumes (3-5 on top role across JDs).
+    return `- Lines ${a.headerStartLine}-${a.bulletEndLine} ("${headerSnippet}"): emit at most ${a.targetBullets} bullet${a.targetBullets === 1 ? "" : "s"}, minimum 1 — pick the highest-JD-keyword-density bullets`;
   });
   const total = allocations.reduce((s, a) => s + a.targetBullets, 0);
   const modeNote =
     pageMode === "2page"
       ? "TARGET LAYOUT: 2 pages, EDUCATION starts on page 2."
       : "TARGET LAYOUT: 1 page.";
+  const droppedBlock =
+    droppedRoles.length > 0
+      ? [
+          "",
+          "ROLES DROPPED ENTIRELY (do NOT emit bullets for these — list them in `drops`):",
+          ...droppedRoles.map((d) => {
+            const snip = d.headerText.replace(/\s+/g, " ").slice(0, 80);
+            return `- Lines ${d.headerStartLine}-${d.bulletEndLine} ("${snip}"): drop all bullets, reason="lower priority for this JD"`;
+          }),
+        ]
+      : [];
   return [
     "BULLET BUDGET (deterministic — honor exactly):",
     modeNote,
     ...lines,
-    `Total budget across all roles: ${total} bullets.`,
+    `Total budget across kept roles: ${total} bullets.`,
+    ...droppedBlock,
     "",
-    "Within each role's cap, choose the bullets that carry the most JD keywords. Drop the rest into `drops` with a one-phrase reason. If a role's cap is 0, drop ALL its bullets — the role-header still appears in the rewrite via the timeline, but emits no bullets.",
+    "Rules: (1) every kept role MUST have at least 1 bullet — never emit 0 for a kept role. (2) Don't pad — if you can't find N strong bullets that pull JD keywords, emit fewer (3 strong > 5 mediocre, matching how Alex actually ships resumes). (3) Bullets you don't keep go into `drops` with a one-phrase reason. (4) For roles in the dropped list above, emit 0 bullets and add the role's full line range to `drops`.",
   ].join("\n");
 }

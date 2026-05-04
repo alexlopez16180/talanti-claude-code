@@ -98,22 +98,26 @@ export async function POST(req: Request) {
     JSON.stringify({
       ok: true,
       vault: nextFacts,
-      rewrite: {
-        skillsLine: rewrite.skillsLine,
-        bullets: enrichBulletsWithOriginal(rewrite.bullets, body.resume_text),
-        drops: rewrite.drops,
-        rejected: rewrite.rejected,
-        reconstructed: rewrite.reconstructed,
-        pageMode: rewrite.pageMode,
-        allocations: rewrite.allocations.map((a) => ({
+      rewrite: (() => {
+        const formatAlloc = (a: typeof rewrite.allocations[number]) => ({
           headerText: a.headerText.slice(0, 80),
           originalBulletCount: a.originalBulletCount,
           targetBullets: a.targetBullets,
           recencyWeight: Number(a.recencyWeight.toFixed(2)),
           relevanceScore: Number(a.relevanceScore.toFixed(2)),
           relevanceTier: a.relevanceTier,
-        })),
-      },
+        });
+        return {
+          skillsLine: rewrite.skillsLine,
+          bullets: enrichBulletsWithOriginal(rewrite.bullets, body.resume_text),
+          drops: rewrite.drops,
+          rejected: rewrite.rejected,
+          reconstructed: rewrite.reconstructed,
+          pageMode: rewrite.pageMode,
+          allocations: rewrite.allocations.map(formatAlloc),
+          droppedRoles: rewrite.droppedRoles.map(formatAlloc),
+        };
+      })(),
     }),
     { status: 200, headers }
   );

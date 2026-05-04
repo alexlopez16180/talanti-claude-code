@@ -141,6 +141,14 @@ export async function POST(req: Request) {
           totalUsage = { ...r.usage };
           totalLatency = r.latencyMs;
           const bulletsWithOriginal = enrichBulletsWithOriginal(r.bullets, body.resume_text);
+          const formatAlloc = (a: typeof r.allocations[number]) => ({
+            headerText: a.headerText.slice(0, 80),
+            originalBulletCount: a.originalBulletCount,
+            targetBullets: a.targetBullets,
+            recencyWeight: Number(a.recencyWeight.toFixed(2)),
+            relevanceScore: Number(a.relevanceScore.toFixed(2)),
+            relevanceTier: a.relevanceTier,
+          });
           send("rewrite", {
             skillsLine: r.skillsLine,
             bullets: bulletsWithOriginal,
@@ -148,17 +156,10 @@ export async function POST(req: Request) {
             rejected: r.rejected,
             reconstructed: r.reconstructed,
             pageMode: r.pageMode,
-            // Allocation breakdown — surfaces the policy-driven bullet
-            // counts to the UI so users can see why each role got the
-            // bullets it got. Trimmed to display-friendly fields only.
-            allocations: r.allocations.map((a) => ({
-              headerText: a.headerText.slice(0, 80),
-              originalBulletCount: a.originalBulletCount,
-              targetBullets: a.targetBullets,
-              recencyWeight: Number(a.recencyWeight.toFixed(2)),
-              relevanceScore: Number(a.relevanceScore.toFixed(2)),
-              relevanceTier: a.relevanceTier,
-            })),
+            allocations: r.allocations.map(formatAlloc),
+            // Roles dropped entirely from the rewrite — surfaced so the
+            // UI explainer can show "X earlier roles condensed."
+            droppedRoles: r.droppedRoles.map(formatAlloc),
           });
         } else {
           send("rewrite", {
