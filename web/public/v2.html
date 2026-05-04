@@ -1,0 +1,1414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Talanti</title>
+<meta name="description" content="A small tool for a job market that doesn't see you yet.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+
+<style>
+/* ─────────────────────────────────────────────────────────────
+   Talanti v2 — Aesop-calm substrate, Hanus voice, one cinematic moment.
+   Tokens locked in DESIGN.md 2026-04-30. Every value below traces back.
+   ───────────────────────────────────────────────────────────── */
+
+:root {
+  --bg:           #DFD8C5;
+  --bg-elevated:  #ECE4D7;
+  --bg-warm:      #DDC8B7;
+  --ink:          #2A332E;
+  --ink-muted:    #5C615A;
+  --ink-faint:    #8C8E83;
+  --accent:       #9FAC9D;
+  --accent-deep:  #7F8E7E;
+  --accent-soft:  #D4DCD0;
+  --rule:         #CFC4AE;
+
+  --serif:  'Cormorant Garamond', 'Iowan Old Style', Georgia, serif;
+  --sans:   'Inter', system-ui, sans-serif;
+  --mono:   'JetBrains Mono', ui-monospace, monospace;
+
+  /* Modular 1.25 type scale per DESIGN.md */
+  --t-2xs:    11px;
+  --t-xs:     13px;
+  --t-sm:     14px;
+  --t-base:   16px;
+  --t-md:     18px;
+  --t-lg:     22px;
+  --t-xl:     28px;
+  --t-2xl:    36px;
+  --t-3xl:    48px;
+  --t-4xl:    64px;
+  --t-display: 96px;
+
+  /* 4px base spacing */
+  --s-2xs:  4px;
+  --s-xs:   8px;
+  --s-sm:   12px;
+  --s-md:   16px;
+  --s-lg:   24px;
+  --s-xl:   32px;
+  --s-2xl:  48px;
+  --s-3xl:  64px;
+  --s-4xl:  96px;
+  --s-5xl:  128px;
+
+  /* Motion */
+  --ease-out:  cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in:   cubic-bezier(0.4, 0, 1, 1);
+  --ease-mv:   cubic-bezier(0.4, 0, 0.2, 1);
+  --d-micro:    120ms;
+  --d-short:    240ms;
+  --d-medium:   360ms;
+  --d-long:     700ms;
+  --d-sentence: 600ms;
+  --d-narrative: 4500ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:           #1F2622;
+    --bg-elevated:  #2A332E;
+    --bg-warm:      #3A332B;
+    --ink:          #DFD8C5;
+    --ink-muted:    #A8A89B;
+    --ink-faint:    #75766A;
+    --accent:       #B0BFAE;
+    --accent-deep:  #9FAC9D;
+    --accent-soft:  #3F4A41;
+    --rule:         #3F4A41;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+*::selection { background: var(--accent-soft); color: var(--ink); }
+
+html { scroll-behavior: smooth; }
+
+html, body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: var(--t-base);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Paper grain — SVG noise filter at 5% opacity. Substrate, not decoration. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  background-size: 240px 240px;
+  mix-blend-mode: multiply;
+}
+
+@media (prefers-color-scheme: dark) {
+  body::before { mix-blend-mode: screen; opacity: 0.04; }
+}
+
+main { position: relative; z-index: 2; }
+
+/* ────────────── Typography ────────────── */
+h1, h2, h3, h4, h5 {
+  font-family: var(--serif);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+h1 em, h2 em, h3 em { font-style: italic; font-weight: 400; }
+p { margin: 0; max-width: 60ch; }
+a { color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 3px; transition: color var(--d-micro) var(--ease-mv); }
+a:hover { color: var(--accent-deep); }
+
+.eyebrow {
+  font-family: var(--sans);
+  font-size: var(--t-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.lede {
+  font-family: var(--serif);
+  font-size: var(--t-lg);
+  font-weight: 400;
+  font-style: italic;
+  color: var(--ink-muted);
+  line-height: 1.5;
+  max-width: 56ch;
+}
+
+.tnum { font-feature-settings: "tnum"; }
+
+/* ────────────── Layout primitives ────────────── */
+.section {
+  min-height: 100vh;
+  padding: var(--s-4xl) var(--s-xl);
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.section.tight { min-height: auto; padding: var(--s-3xl) var(--s-xl); }
+.wrap { width: 100%; max-width: 980px; margin: 0 auto; }
+.wrap-narrow { max-width: 680px; }
+
+@media (max-width: 720px) {
+  .section { padding: var(--s-3xl) var(--s-lg); min-height: auto; }
+}
+
+/* Hairline rule */
+.rule {
+  height: 1px;
+  background: var(--rule);
+  border: none;
+  margin: var(--s-2xl) 0;
+}
+
+/* ────────────── Buttons ────────────── */
+.btn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-xs);
+  padding: 14px 22px;
+  font-family: var(--sans);
+  font-size: var(--t-base);
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-deep);
+  border-radius: 2px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background var(--d-short) var(--ease-mv), border-color var(--d-short) var(--ease-mv), transform var(--d-short) var(--ease-out);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.1);
+}
+.btn:hover { background: var(--accent); border-color: var(--ink); transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+.btn-ghost { background: transparent; border-color: var(--rule); }
+.btn-ghost:hover { background: var(--bg-elevated); border-color: var(--ink-muted); }
+.btn-arrow { transition: transform var(--d-short) var(--ease-out); }
+.btn:hover .btn-arrow { transform: translateX(3px); }
+
+/* ────────────── Reveal animation (editorial pacing) ────────────── */
+.reveal {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity var(--d-medium) var(--ease-out), transform var(--d-medium) var(--ease-out);
+}
+.reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { transition: none; opacity: 1; transform: none; }
+}
+
+/* ────────────── Site chrome ────────────── */
+.brand {
+  position: fixed;
+  top: var(--s-lg);
+  left: var(--s-lg);
+  z-index: 20;
+  font-family: var(--sans);
+  font-size: var(--t-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-xs);
+}
+.brand-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.nav {
+  position: fixed;
+  top: var(--s-lg);
+  right: var(--s-lg);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--s-md);
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+}
+.nav .step-marker { font-variant-numeric: tabular-nums; }
+
+/* ────────────── HERO (Section 0) ────────────── */
+.hero {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: var(--s-4xl);
+  align-items: center;
+  min-height: clamp(540px, 80vh, 760px);
+  padding: var(--s-4xl) var(--s-xl);
+}
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; gap: var(--s-2xl); padding: var(--s-3xl) var(--s-lg); }
+}
+.hero-content { max-width: 540px; }
+.hero h1 {
+  font-size: clamp(40px, 6vw, 72px);
+  letter-spacing: -0.02em;
+  margin: var(--s-md) 0 var(--s-lg);
+}
+.hero-sub {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 400;
+  font-size: var(--t-md);
+  color: var(--ink-muted);
+  line-height: 1.55;
+  margin-bottom: var(--s-2xl);
+  max-width: 50ch;
+}
+.hero-cta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-lg);
+  flex-wrap: wrap;
+}
+.hero-cta-helper {
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  font-style: italic;
+  font-family: var(--serif);
+}
+
+/* Hero illustrative card — the "what the rewrite gives you" before/after */
+.hero-demo {
+  background: var(--bg-elevated);
+  border: 1px solid var(--rule);
+  padding: var(--s-xl);
+  position: relative;
+  box-shadow: inset 0 1px 0 rgba(0,0,0,0.04), 0 1px 0 rgba(0,0,0,0.02);
+}
+.hero-demo-eyebrow {
+  font-size: var(--t-2xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: var(--s-lg);
+}
+.hero-demo-pair { display: grid; gap: var(--s-md); }
+.hero-demo-side {
+  font-family: var(--serif);
+  font-size: var(--t-base);
+  font-style: italic;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.hero-demo-side.was {
+  color: var(--ink-muted);
+  border-left: 2px solid var(--rule);
+  padding-left: var(--s-md);
+}
+.hero-demo-side.is {
+  border-left: 2px solid var(--accent);
+  padding-left: var(--s-md);
+}
+.hero-demo mark {
+  background: var(--accent-soft);
+  padding: 0 3px;
+  color: var(--ink);
+  border-radius: 1px;
+}
+.hero-demo-source {
+  margin-top: var(--s-md);
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  font-family: var(--sans);
+  border-top: 1px solid var(--rule);
+  padding-top: var(--s-sm);
+}
+
+/* ────────────── INPUT (Section 1) — diegetic ────────────── */
+.input-section h2 {
+  font-size: clamp(36px, 5vw, 56px);
+  margin-bottom: var(--s-md);
+}
+.input-section .lede {
+  margin-bottom: var(--s-3xl);
+}
+.input-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-2xl);
+  margin-bottom: var(--s-2xl);
+}
+@media (max-width: 760px) {
+  .input-row { grid-template-columns: 1fr; gap: var(--s-xl); }
+}
+.input-field { display: flex; flex-direction: column; }
+.input-label {
+  font-family: var(--serif);
+  font-size: var(--t-md);
+  font-weight: 500;
+  color: var(--ink);
+  margin-bottom: var(--s-2xs);
+}
+.input-helper {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: var(--t-sm);
+  color: var(--ink-muted);
+  line-height: 1.5;
+  margin-bottom: var(--s-md);
+  max-width: 48ch;
+}
+.input-textarea {
+  width: 100%;
+  min-height: 220px;
+  padding: var(--s-lg);
+  font-family: var(--sans);
+  font-size: var(--t-sm);
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--bg-elevated);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  outline: none;
+  resize: vertical;
+  transition: border-color var(--d-short) var(--ease-mv), background var(--d-short) var(--ease-mv);
+  font-feature-settings: "ss01";
+}
+.input-textarea:focus {
+  border-color: var(--accent-deep);
+  background: var(--bg);
+}
+.input-textarea::placeholder {
+  color: var(--ink-faint);
+  font-style: italic;
+  font-family: var(--serif);
+}
+.input-counter {
+  margin-top: var(--s-2xs);
+  font-size: var(--t-2xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+.input-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-lg);
+  flex-wrap: wrap;
+}
+.input-error {
+  margin-top: var(--s-lg);
+  padding: var(--s-md) var(--s-lg);
+  background: var(--bg-warm);
+  border-left: 2px solid var(--accent-deep);
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: var(--t-base);
+  color: var(--ink);
+  line-height: 1.5;
+  max-width: 60ch;
+  border-radius: 0 2px 2px 0;
+}
+.input-error[hidden] { display: none; }
+.input-error::before {
+  content: "› ";
+  color: var(--ink-faint);
+  font-style: normal;
+  font-family: var(--sans);
+}
+
+/* ────────────── LOADING (Section 2) ────────────── */
+.loading-section {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--s-2xl);
+}
+.loading-section.visible { display: flex; }
+.loading-stage {
+  font-family: var(--serif);
+  font-size: var(--t-2xl);
+  font-style: italic;
+  font-weight: 400;
+  color: var(--ink);
+  min-height: 1.5em;
+  letter-spacing: -0.01em;
+  opacity: 0;
+  transition: opacity var(--d-medium) var(--ease-out);
+}
+.loading-stage.visible { opacity: 1; }
+.loading-bubble {
+  font-family: var(--sans);
+  font-size: var(--t-sm);
+  color: var(--ink-muted);
+  font-style: normal;
+  max-width: 44ch;
+  line-height: 1.6;
+  min-height: 3em;
+}
+
+/* ────────────── SCORE REVEAL (Section 3 — THE moment) ────────────── */
+.score-section {
+  display: none;
+  text-align: center;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-xl);
+}
+.score-section.visible { display: flex; }
+.score-eyebrow {
+  font-family: var(--sans);
+  font-size: var(--t-2xs);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.score-number {
+  font-family: var(--serif);
+  font-size: clamp(72px, 12vw, 144px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.score-number .denom {
+  font-size: 0.4em;
+  color: var(--ink-faint);
+  font-weight: 400;
+}
+.score-verdict {
+  font-family: var(--serif);
+  font-size: var(--t-xl);
+  font-style: italic;
+  font-weight: 400;
+  color: var(--ink);
+  line-height: 1.4;
+  max-width: 32ch;
+  letter-spacing: -0.01em;
+}
+
+/* Sentence-by-sentence reveal */
+.score-verdict .sentence {
+  display: inline;
+  opacity: 0;
+  transition: opacity var(--d-sentence) var(--ease-out);
+}
+.score-verdict .sentence.visible { opacity: 1; }
+
+/* Breakdown */
+.breakdown {
+  width: 100%;
+  max-width: 720px;
+  margin-top: var(--s-2xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-sm);
+}
+.breakdown-row {
+  display: grid;
+  grid-template-columns: 1.4fr 2fr 60px;
+  align-items: center;
+  gap: var(--s-md);
+  padding: var(--s-md) 0;
+  border-bottom: 1px solid var(--rule);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity var(--d-medium) var(--ease-out), transform var(--d-medium) var(--ease-out);
+}
+.breakdown-row.in { opacity: 1; transform: none; }
+.breakdown-row:last-child { border-bottom: none; }
+.breakdown-label {
+  font-family: var(--sans);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink);
+  text-align: left;
+}
+.breakdown-label small {
+  display: block;
+  font-weight: 400;
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  margin-top: 2px;
+  font-style: italic;
+  font-family: var(--serif);
+}
+.breakdown-bar {
+  height: 4px;
+  background: var(--rule);
+  border-radius: 2px;
+  overflow: hidden;
+  position: relative;
+}
+.breakdown-bar-fill {
+  position: absolute;
+  inset: 0;
+  width: 0%;
+  background: var(--accent);
+  transition: width var(--d-long) var(--ease-out);
+  border-radius: 2px;
+}
+.breakdown-row.flagged .breakdown-bar-fill { background: var(--ink-muted); }
+.breakdown-score {
+  font-family: var(--sans);
+  font-size: var(--t-md);
+  font-weight: 500;
+  color: var(--ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "What I see" panel */
+.observation {
+  margin-top: var(--s-2xl);
+  background: var(--bg-warm);
+  border: 1px solid var(--rule);
+  padding: var(--s-xl) var(--s-2xl);
+  max-width: 640px;
+  text-align: left;
+  border-radius: 2px;
+  position: relative;
+}
+.observation-eyebrow {
+  font-family: var(--sans);
+  font-size: var(--t-2xs);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: var(--s-sm);
+}
+.observation-text {
+  font-family: var(--serif);
+  font-size: var(--t-md);
+  font-style: italic;
+  font-weight: 400;
+  color: var(--ink);
+  line-height: 1.55;
+}
+
+/* ────────────── REVIEW (Section 4) ────────────── */
+.review-section { display: none; }
+.review-section.visible { display: flex; }
+.review-section h2 {
+  font-size: clamp(36px, 5vw, 56px);
+  margin-bottom: var(--s-md);
+}
+.review-grid { display: flex; flex-direction: column; gap: var(--s-xl); margin-top: var(--s-3xl); }
+
+.review-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--rule);
+  padding: var(--s-xl) var(--s-2xl);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(0,0,0,0.03);
+}
+.review-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--s-sm);
+  font-size: var(--t-2xs);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: var(--s-lg);
+}
+.review-meta strong { color: var(--ink-muted); font-weight: 600; }
+.review-meta-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--rule); }
+.review-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-xl);
+  margin-bottom: var(--s-lg);
+}
+@media (max-width: 720px) { .review-pair { grid-template-columns: 1fr; gap: var(--s-md); } }
+.review-side { display: flex; flex-direction: column; gap: var(--s-xs); }
+.review-side-label {
+  font-size: var(--t-2xs);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.review-side-text {
+  font-family: var(--serif);
+  font-size: var(--t-md);
+  font-style: italic;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.review-side.was .review-side-text { color: var(--ink-muted); }
+.review-side mark {
+  background: var(--accent-soft);
+  padding: 0 4px;
+  color: var(--ink);
+  border-radius: 1px;
+}
+.review-source {
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  border-top: 1px solid var(--rule);
+  padding-top: var(--s-md);
+  margin-bottom: var(--s-md);
+  font-family: var(--sans);
+}
+.review-actions { display: flex; gap: var(--s-sm); flex-wrap: wrap; }
+.review-btn {
+  padding: 8px 16px;
+  font-size: var(--t-sm);
+  font-family: var(--sans);
+  background: transparent;
+  color: var(--ink-muted);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: all var(--d-short) var(--ease-mv);
+}
+.review-btn:hover { color: var(--ink); border-color: var(--ink-muted); }
+.review-btn.primary { background: var(--accent); color: var(--ink); border-color: var(--accent-deep); }
+.review-btn.primary:hover { background: var(--accent-deep); }
+
+.review-locked {
+  background: transparent;
+  border: 1px dashed var(--rule);
+  padding: var(--s-2xl);
+  text-align: center;
+  border-radius: 2px;
+}
+.review-locked-text {
+  font-family: var(--serif);
+  font-size: var(--t-md);
+  font-style: italic;
+  color: var(--ink-muted);
+  line-height: 1.55;
+  max-width: 44ch;
+  margin: 0 auto var(--s-md);
+}
+
+/* ────────────── PRICING (Section 5) ────────────── */
+/* Hidden until scan completes — pricing copy ("you've seen the work")
+   is incoherent before the work is shown. Revealed by the scan flow. */
+.pricing-section {
+  display: none;
+  background: linear-gradient(180deg, transparent 0%, color-mix(in oklab, var(--bg-warm) 50%, transparent) 60%, transparent 100%);
+}
+.pricing-section.visible { display: flex; }
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s-xl);
+  margin-top: var(--s-3xl);
+}
+@media (max-width: 760px) { .pricing-grid { grid-template-columns: 1fr; } }
+.price-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--rule);
+  padding: var(--s-2xl);
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+}
+.price-card.featured {
+  background: var(--bg-warm);
+  border-color: var(--accent);
+}
+.price-eyebrow {
+  font-size: var(--t-2xs);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: var(--s-md);
+}
+.price-amount {
+  font-family: var(--serif);
+  font-size: var(--t-3xl);
+  line-height: 1;
+  margin-bottom: var(--s-md);
+  font-feature-settings: "tnum";
+}
+.price-amount small { font-size: var(--t-md); color: var(--ink-faint); margin-left: 4px; }
+.price-desc {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: var(--t-base);
+  color: var(--ink-muted);
+  line-height: 1.5;
+  margin-bottom: var(--s-xl);
+  flex: 1;
+}
+.price-cta { width: 100%; justify-content: center; }
+
+/* ────────────── FOOTER ────────────── */
+.footer {
+  padding: var(--s-3xl) var(--s-xl);
+  text-align: center;
+  border-top: 1px solid var(--rule);
+}
+.footer-text {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: var(--t-sm);
+  color: var(--ink-faint);
+  line-height: 1.7;
+  max-width: 56ch;
+  margin: 0 auto var(--s-md);
+}
+.footer-meta {
+  font-family: var(--sans);
+  font-size: var(--t-2xs);
+  color: var(--ink-faint);
+  letter-spacing: 0.05em;
+}
+
+/* ────────────── Spider sprite (placeholder until Aseprite asset)
+
+   Placeholder SVG approximates the 32x32 pixel-art look using shape-rendering:
+   crispEdges and integer coordinates. Visually closer to the locked Sprite 3
+   reference than a vector silhouette. The real asset comes from Aseprite as
+   PNG sprite frames (per DESIGN.md "Spider Mark" section).
+
+   Tones (3, locked): moss-charcoal body, bone highlights, sage eyes.
+   ────────────── */
+.spider {
+  display: inline-block;
+  width: 64px;
+  height: 64px;
+  position: relative;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.spider svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  shape-rendering: crispEdges;
+}
+.spider .body { fill: var(--ink); }
+.spider .leg { fill: var(--ink); }
+.spider .highlight { fill: var(--bg); }
+.spider .eye-white { fill: var(--bg); }
+.spider .eye { fill: var(--accent); }
+.spider .stripe { fill: var(--accent-deep); }
+.spider .thread { stroke: var(--ink-faint); stroke-width: 1; stroke-dasharray: 1 2; fill: none; opacity: 0.6; }
+
+/* Egg form */
+.spider.egg .body { fill: var(--ink); }
+.spider.egg .legs, .spider.egg .eye, .spider.egg .thread { display: none; }
+
+@keyframes wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-3deg); }
+  75% { transform: rotate(3deg); }
+}
+.spider.wiggling { animation: wiggle 800ms var(--ease-mv) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spider.wiggling { animation: none; }
+}
+
+.hero-spider {
+  position: absolute;
+  bottom: var(--s-2xl);
+  right: var(--s-2xl);
+  width: 80px; height: 80px;
+}
+.loading-spider { width: 96px; height: 96px; }
+.score-spider {
+  position: fixed;
+  bottom: var(--s-lg);
+  right: var(--s-lg);
+  width: 56px; height: 56px;
+  z-index: 10;
+}
+
+/* ────────────── Cursor styling ────────────── */
+input, textarea { cursor: text; }
+button:disabled { cursor: not-allowed; opacity: 0.5; }
+</style>
+</head>
+<body>
+
+<!-- Spider sprite definitions (used via <use href="#spider-grown">) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="spider-grown" viewBox="0 0 32 32">
+    <!-- legs (left) -->
+    <rect class="leg" x="4" y="14" width="2" height="2"/>
+    <rect class="leg" x="6" y="15" width="2" height="2"/>
+    <rect class="leg" x="3" y="18" width="2" height="2"/>
+    <rect class="leg" x="6" y="18" width="2" height="2"/>
+    <rect class="leg" x="3" y="22" width="2" height="2"/>
+    <rect class="leg" x="6" y="21" width="2" height="2"/>
+    <rect class="leg" x="5" y="25" width="2" height="2"/>
+    <rect class="leg" x="7" y="23" width="2" height="2"/>
+    <!-- legs (right) -->
+    <rect class="leg" x="26" y="14" width="2" height="2"/>
+    <rect class="leg" x="24" y="15" width="2" height="2"/>
+    <rect class="leg" x="27" y="18" width="2" height="2"/>
+    <rect class="leg" x="24" y="18" width="2" height="2"/>
+    <rect class="leg" x="27" y="22" width="2" height="2"/>
+    <rect class="leg" x="24" y="21" width="2" height="2"/>
+    <rect class="leg" x="25" y="25" width="2" height="2"/>
+    <rect class="leg" x="23" y="23" width="2" height="2"/>
+    <!-- body -->
+    <rect class="body" x="10" y="13" width="12" height="2"/>
+    <rect class="body" x="9"  y="15" width="14" height="2"/>
+    <rect class="body" x="8"  y="17" width="16" height="2"/>
+    <rect class="body" x="9"  y="19" width="14" height="2"/>
+    <rect class="body" x="10" y="21" width="12" height="2"/>
+    <rect class="body" x="12" y="23" width="8"  height="2"/>
+    <!-- back stripe -->
+    <rect class="stripe" x="14" y="13" width="4" height="2"/>
+    <rect class="stripe" x="15" y="15" width="2" height="2"/>
+    <!-- eyes -->
+    <rect class="eye-white" x="11" y="17" width="2" height="2"/>
+    <rect class="eye-white" x="19" y="17" width="2" height="2"/>
+    <rect class="eye" x="12" y="18" width="1" height="1"/>
+    <rect class="eye" x="20" y="18" width="1" height="1"/>
+    <!-- trailing thread (adult-only detail) -->
+    <path class="thread" d="M22 24 L26 28 L30 30"/>
+  </symbol>
+  <symbol id="spider-baby" viewBox="0 0 32 32">
+    <!-- smaller body, no thread, eyes still tracking -->
+    <rect class="leg" x="6" y="17" width="2" height="2"/>
+    <rect class="leg" x="6" y="20" width="2" height="2"/>
+    <rect class="leg" x="24" y="17" width="2" height="2"/>
+    <rect class="leg" x="24" y="20" width="2" height="2"/>
+    <rect class="body" x="11" y="15" width="10" height="2"/>
+    <rect class="body" x="10" y="17" width="12" height="2"/>
+    <rect class="body" x="10" y="19" width="12" height="2"/>
+    <rect class="body" x="11" y="21" width="10" height="2"/>
+    <rect class="eye-white" x="12" y="18" width="2" height="2"/>
+    <rect class="eye-white" x="18" y="18" width="2" height="2"/>
+    <rect class="eye" x="13" y="19" width="1" height="1"/>
+    <rect class="eye" x="19" y="19" width="1" height="1"/>
+  </symbol>
+</svg>
+
+<a class="brand" href="/v2.html"><span class="brand-dot"></span>Talanti</a>
+<div class="nav">
+  <span class="step-marker" id="step-marker">01 / 06</span>
+</div>
+
+<main>
+  <!-- ════════════════ SECTION 0 — HERO ════════════════ -->
+  <section class="section hero" id="s-hero" data-step="01">
+    <div class="hero-content">
+      <div class="eyebrow reveal">A small, considered tool</div>
+      <h1 class="reveal">For a job market that <em>doesn't see you yet.</em></h1>
+      <p class="hero-sub reveal">Talanti reads your resume the way the screening software reads it. It shows you exactly where the gap is. It refuses to invent a single thing you didn't do.</p>
+      <div class="hero-cta reveal">
+        <a href="#s-input" class="btn">Begin <span class="btn-arrow">→</span></a>
+        <span class="hero-cta-helper">The diagnosis is free, every time.</span>
+      </div>
+    </div>
+
+    <div class="hero-demo reveal" aria-hidden="true">
+      <div class="hero-demo-eyebrow">What the rewrite gives you</div>
+      <div class="hero-demo-pair">
+        <div class="hero-demo-side was">"Coordinated with food vendors and managed kitchen inventory across three locations."</div>
+        <div class="hero-demo-side is">"Owned <mark>vendor negotiation</mark> across three sites; ran <mark>inventory cycling</mark> for $1.2M monthly throughput."</div>
+      </div>
+      <div class="hero-demo-source">Sourced from your bullet. New numbers ($1.2M) require your confirmation before we use them.</div>
+    </div>
+
+    <div class="hero-spider" aria-hidden="true">
+      <span class="spider"><svg viewBox="0 0 32 32"><use href="#spider-grown"/></svg></span>
+    </div>
+  </section>
+
+  <!-- ════════════════ SECTION 1 — INPUT (diegetic) ════════════════ -->
+  <section class="section input-section" id="s-input" data-step="02">
+    <div class="wrap">
+      <div class="eyebrow reveal">02 — Where are you applying?</div>
+      <h2 class="reveal">Show me what you're up against.</h2>
+      <p class="lede reveal">Old roles, weird gaps, the work you don't think counts. Especially that work.</p>
+
+      <div class="input-row">
+        <div class="input-field reveal">
+          <label class="input-label" for="ti-jd">The job posting</label>
+          <p class="input-helper">Paste the whole posting. The bits everyone calls "just boilerplate" often carry the patterns we score for.</p>
+          <textarea id="ti-jd" class="input-textarea" placeholder="Paste the posting here…" spellcheck="false"></textarea>
+          <div class="input-counter" id="ct-jd">0 chars</div>
+        </div>
+        <div class="input-field reveal">
+          <label class="input-label" for="ti-resume">Your work history</label>
+          <p class="input-helper">All of it. Old roles, weird gaps, the work you don't think counts. Especially that work.</p>
+          <textarea id="ti-resume" class="input-textarea" placeholder="Paste here. All of it." spellcheck="false"></textarea>
+          <div class="input-counter" id="ct-resume">0 chars</div>
+        </div>
+      </div>
+
+      <div class="input-actions reveal">
+        <button id="btn-scan" class="btn">Show me the gap <span class="btn-arrow">→</span></button>
+        <span class="hero-cta-helper">~15 seconds. Free, every application.</span>
+      </div>
+      <div class="input-error" id="input-error" hidden></div>
+    </div>
+  </section>
+
+  <!-- ════════════════ SECTION 2 — LOADING (the narration) ════════════════ -->
+  <section class="section loading-section" id="s-loading" data-step="03">
+    <div class="wrap" style="display: flex; flex-direction: column; align-items: center; gap: var(--s-2xl);">
+      <span class="spider loading-spider wiggling" id="loading-spider" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><use href="#spider-baby"/></svg>
+      </span>
+      <div class="loading-stage" id="loading-stage">Reading your resume.</div>
+      <div class="loading-bubble" id="loading-bubble">Old roles, weird gaps. I'm reading all of it.</div>
+    </div>
+  </section>
+
+  <!-- ════════════════ SECTION 3 — SCORE REVEAL (the cinematic moment) ════════════════ -->
+  <section class="section score-section" id="s-score" data-step="04">
+    <div class="wrap" style="display: flex; flex-direction: column; align-items: center; gap: var(--s-xl);">
+      <div class="eyebrow score-eyebrow">Where you stand. Honestly.</div>
+      <div class="score-number tnum"><span id="score-num">—</span><span class="denom">/100</span></div>
+      <div class="score-verdict" id="score-verdict"></div>
+
+      <div class="breakdown" id="breakdown">
+        <div class="breakdown-row" data-axis="titleAnchoring">
+          <div class="breakdown-label">Title anchoring<small>Most-recent role title vs the JD title</small></div>
+          <div class="breakdown-bar"><div class="breakdown-bar-fill"></div></div>
+          <div class="breakdown-score tnum">—</div>
+        </div>
+        <div class="breakdown-row" data-axis="keywordSaturation">
+          <div class="breakdown-label">Vocabulary alignment<small>Their words present in your work</small></div>
+          <div class="breakdown-bar"><div class="breakdown-bar-fill"></div></div>
+          <div class="breakdown-score tnum">—</div>
+        </div>
+        <div class="breakdown-row" data-axis="skillsStrength">
+          <div class="breakdown-label">Skills coverage<small>Stated requirements visible in your work</small></div>
+          <div class="breakdown-bar"><div class="breakdown-bar-fill"></div></div>
+          <div class="breakdown-score tnum">—</div>
+        </div>
+        <div class="breakdown-row" data-axis="yearsExperience">
+          <div class="breakdown-label">Tenure shape<small>Years in role vs what the JD asks</small></div>
+          <div class="breakdown-bar"><div class="breakdown-bar-fill"></div></div>
+          <div class="breakdown-score tnum">—</div>
+        </div>
+        <div class="breakdown-row" data-axis="formatReadability">
+          <div class="breakdown-label">Format readability<small>How the screening software reads your resume</small></div>
+          <div class="breakdown-bar"><div class="breakdown-bar-fill"></div></div>
+          <div class="breakdown-score tnum">—</div>
+        </div>
+        <div class="breakdown-row" data-axis="education">
+          <div class="breakdown-label">Education match<small>Degree level vs the JD requirement</small></div>
+          <div class="breakdown-bar"><div class="breakdown-bar-fill"></div></div>
+          <div class="breakdown-score tnum">—</div>
+        </div>
+      </div>
+
+      <div class="observation">
+        <div class="observation-eyebrow">What I see</div>
+        <div class="observation-text" id="observation-text">…</div>
+      </div>
+    </div>
+
+    <div class="score-spider" aria-hidden="true">
+      <span class="spider"><svg viewBox="0 0 32 32"><use href="#spider-grown"/></svg></span>
+    </div>
+  </section>
+
+  <!-- ════════════════ SECTION 4 — REVIEW ════════════════ -->
+  <section class="section review-section" id="s-review" data-step="05">
+    <div class="wrap">
+      <div class="eyebrow reveal">05 — The work</div>
+      <h2 class="reveal">Same act. Different language.</h2>
+      <p class="lede reveal">Each rewrite is sourced from your bullets. You approve every change. We invent nothing.</p>
+
+      <div class="review-grid" id="review-grid"></div>
+    </div>
+  </section>
+
+  <!-- ════════════════ SECTION 5 — PRICING ════════════════ -->
+  <section class="section pricing-section" id="s-pricing" data-step="06">
+    <div class="wrap">
+      <div class="eyebrow reveal">06 — Decide once</div>
+      <h2 class="reveal">You've seen the work.</h2>
+      <p class="lede reveal">No trials that auto-renew. No tier games. Three options that match how a job search actually unfolds.</p>
+
+      <div class="pricing-grid">
+        <div class="price-card reveal">
+          <div class="price-eyebrow">Free</div>
+          <div class="price-amount tnum">$0</div>
+          <p class="price-desc">Diagnosis on every application. The first rewrite, watermarked.</p>
+          <a href="#s-input" class="btn btn-ghost price-cta">Start free</a>
+        </div>
+        <div class="price-card featured reveal">
+          <div class="price-eyebrow">One application</div>
+          <div class="price-amount tnum">$29<small>once</small></div>
+          <p class="price-desc">The full source-cited rewrite. Clean PDF and DOCX. Yours forever.</p>
+          <a href="#s-input" class="btn price-cta">Pay once</a>
+        </div>
+        <div class="price-card reveal">
+          <div class="price-eyebrow">Active search</div>
+          <div class="price-amount tnum">$19<small>/mo</small></div>
+          <p class="price-desc">Unlimited tailored rewrites. Vault that travels with you. Cancel anytime.</p>
+          <a href="#s-input" class="btn btn-ghost price-cta">Start monthly</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p class="footer-text">Talanti is a small tool, made by hand. It refuses to invent. It refuses to flatter. It will say so when it doesn't know.</p>
+    <div class="footer-meta">© 2026 — <a href="mailto:alex@talanti.app">write to Alex</a></div>
+  </footer>
+</main>
+
+<script>
+/* ─────────────────────────────────────────────────────────────
+   Talanti v2 — vanilla JS, ~250 lines, no frameworks.
+   Hits the existing /api/scan SSE endpoint. Honors prefers-reduced-motion.
+   ───────────────────────────────────────────────────────────── */
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* Reveal-on-intersection */
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (e.isIntersecting) {
+      e.target.classList.add('in');
+      io.unobserve(e.target);
+    }
+  }
+}, { threshold: 0.1 });
+$$('.reveal').forEach((el) => io.observe(el));
+
+/* Step marker */
+const stepMarker = $('#step-marker');
+const stepObserver = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (e.isIntersecting && e.intersectionRatio > 0.4) {
+      const step = e.target.dataset.step;
+      if (step) stepMarker.textContent = `${step} / 06`;
+    }
+  }
+}, { threshold: [0.4] });
+$$('section[data-step]').forEach((s) => stepObserver.observe(s));
+
+/* Char counters */
+function wireCounter(input, counter) {
+  const update = () => {
+    const n = input.value.length;
+    counter.textContent = `${n.toLocaleString()} char${n === 1 ? '' : 's'}`;
+  };
+  input.addEventListener('input', update);
+  update();
+}
+wireCounter($('#ti-jd'), $('#ct-jd'));
+wireCounter($('#ti-resume'), $('#ct-resume'));
+
+/* ─── Loading narration ─── */
+const STAGES = [
+  { stage: 1, label: 'Reading your resume.', bubble: "Old roles, weird gaps. I'm reading all of it." },
+  { stage: 2, label: 'Looking at the job description.', bubble: 'The boilerplate is where the patterns hide.' },
+  { stage: 3, label: 'Comparing patterns.', bubble: "Calibrating for how this company's screening reads applications." },
+  { stage: 4, label: 'Putting it together.', bubble: '' },
+];
+function setLoadingStage(idx) {
+  const stageEl = $('#loading-stage');
+  const bubbleEl = $('#loading-bubble');
+  const s = STAGES[idx];
+  if (!s) return;
+  stageEl.classList.remove('visible');
+  setTimeout(() => {
+    stageEl.textContent = s.label;
+    bubbleEl.textContent = s.bubble;
+    stageEl.classList.add('visible');
+  }, REDUCED_MOTION ? 0 : 200);
+}
+
+/* ─── SSE consumer ─── */
+async function callScan(resumeText, jobDescription, onEvent) {
+  const resp = await fetch('/api/scan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ resume_text: resumeText, job_description: jobDescription }),
+  });
+  if (!resp.ok || !resp.body) {
+    let msg = '';
+    try { msg = (await resp.json()).message || ''; } catch (_) {}
+    throw new Error(msg || `Scan failed (${resp.status}).`);
+  }
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf('\n\n')) !== -1) {
+      const block = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      const lines = block.split('\n');
+      let event = 'message';
+      const dataLines = [];
+      for (const line of lines) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) continue;
+      try { onEvent(event, JSON.parse(dataLines.join('\n'))); }
+      catch (_) {}
+    }
+  }
+}
+
+/* ─── Score + breakdown render ─── */
+function renderScoreNumber(target) {
+  if (REDUCED_MOTION) { $('#score-num').textContent = String(target); return; }
+  const el = $('#score-num');
+  let n = 0;
+  const start = performance.now();
+  const dur = 700;
+  function tick(t) {
+    const p = Math.min(1, (t - start) / dur);
+    const eased = 1 - Math.pow(1 - p, 3);
+    n = Math.round(target * eased);
+    el.textContent = String(n);
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+function renderVerdict(text) {
+  if (!text) return;
+  const el = $('#score-verdict');
+  el.innerHTML = '';
+  // Split into sentences (rough — period followed by space/end)
+  const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  sentences.forEach((s) => {
+    const span = document.createElement('span');
+    span.className = 'sentence';
+    span.textContent = s + ' ';
+    el.appendChild(span);
+  });
+  if (REDUCED_MOTION) {
+    $$('.sentence', el).forEach((s) => s.classList.add('visible'));
+    return;
+  }
+  $$('.sentence', el).forEach((s, i) => {
+    setTimeout(() => s.classList.add('visible'), 200 + i * 600);
+  });
+}
+
+function renderBreakdown(axes) {
+  const rows = $$('.breakdown-row');
+  rows.forEach((row, i) => {
+    const key = row.dataset.axis;
+    const ax = axes?.[key];
+    if (!ax || typeof ax.score !== 'number') return;
+    const v = Math.max(5, Math.min(100, Math.round(ax.score * 10)));
+    const fill = $('.breakdown-bar-fill', row);
+    const num = $('.breakdown-score', row);
+    if (typeof ax.rationale === 'string') row.title = ax.rationale;
+    if (v < 50) row.classList.add('flagged');
+    setTimeout(() => {
+      row.classList.add('in');
+      fill.style.width = v + '%';
+      num.textContent = String(v);
+    }, REDUCED_MOTION ? 0 : 300 + i * 80);
+  });
+}
+
+const AXIS_LABELS = {
+  titleAnchoring: 'Your title anchoring is the loose joint here',
+  keywordSaturation: 'Vocabulary alignment is the loose joint here',
+  skillsStrength: 'Skills coverage is the loose joint here',
+  yearsExperience: 'Tenure shape is what the screener will pause on',
+  formatReadability: 'Format readability is the first thing to fix',
+  education: "Education match is the gap that won't close with rewrite alone",
+};
+function renderObservation(result) {
+  const obs = $('#observation-text');
+  if (result.warning === 'rewrite_unparsable_used_originals' || result.warning === 'rewrite_empty_used_originals') {
+    obs.textContent = "I couldn't reframe today, so I kept your originals trimmed to a one-page budget. Try once more, or click below to download what you have.";
+    return;
+  }
+  if (result.warning === 'rewrite_failed_used_originals') {
+    obs.textContent = "Something failed on my end, so the rewrite didn't land. Your originals are below; try again in a moment.";
+    return;
+  }
+  const axes = result.axes || {};
+  let weakestKey = null, weakest = Infinity;
+  for (const k of Object.keys(AXIS_LABELS)) {
+    const s = axes[k]?.score;
+    if (typeof s === 'number' && s < weakest) { weakest = s; weakestKey = k; }
+  }
+  let text = weakestKey ? AXIS_LABELS[weakestKey] + '.' : '';
+  const matched = Array.isArray(result.matched) ? result.matched : [];
+  const missing = Array.isArray(result.missing) ? result.missing : [];
+  const total = matched.length + missing.length;
+  if (total > 0 && missing.length > 0) {
+    const sample = missing.slice(0, 4).join(', ');
+    text += ` ${missing.length} of the JD's ${total} keywords aren't in your resume yet`;
+    if (sample) text += `, including: ${sample}`;
+    text += '.';
+  } else if (total > 0) {
+    text += ' Every JD keyword is already in your bullets. The rewrite tunes phrasing, not vocabulary.';
+  }
+  const bullets = result.rewrite?.bullets || [];
+  if (bullets.length > 0) text += ` ${bullets.length} bullet${bullets.length === 1 ? '' : 's'} ready below, sourced from your work. No fabrications.`;
+  obs.textContent = text.trim();
+}
+
+function renderReviewCards(result) {
+  const grid = $('#review-grid');
+  grid.innerHTML = '';
+  const bullets = result.rewrite?.bullets || [];
+  if (bullets.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'review-locked';
+    empty.innerHTML = '<p class="review-locked-text">I couldn\'t find solid ground for any of these. The work is here, but I won\'t invent vocabulary I can\'t trace back to your bullets. Try again with more detail.</p>';
+    grid.appendChild(empty);
+    return;
+  }
+  const visible = bullets.slice(0, 2);
+  const heldBack = Math.max(0, bullets.length - 2);
+  visible.forEach((b, i) => {
+    const card = document.createElement('div');
+    card.className = 'review-card reveal';
+    const orig = b.originalText || '(from ' + (b.role || 'your work') + ')';
+    const range = b.sourceLineRange || [0, 0];
+    card.innerHTML = `
+      <div class="review-meta">
+        <span>Bullet ${i + 1} of ${bullets.length}</span>
+        <span class="review-meta-dot"></span>
+        <strong>${escapeHtml(b.role || '').slice(0, 60)}</strong>
+      </div>
+      <div class="review-pair">
+        <div class="review-side was">
+          <div class="review-side-label">As written</div>
+          <div class="review-side-text">${escapeHtml(orig)}</div>
+        </div>
+        <div class="review-side">
+          <div class="review-side-label">Reframed</div>
+          <div class="review-side-text">${escapeHtml(b.text || '')}</div>
+        </div>
+      </div>
+      <div class="review-source">Sourced from your bullet on lines ${range[0]}–${range[1]}.</div>
+      <div class="review-actions">
+        <button class="review-btn primary">Approve</button>
+        <button class="review-btn">Edit</button>
+        <button class="review-btn">Reject</button>
+        <button class="review-btn">See source</button>
+      </div>
+    `;
+    grid.appendChild(card);
+    setTimeout(() => card.classList.add('in'), 100 + i * 80);
+  });
+  if (heldBack > 0) {
+    const locked = document.createElement('div');
+    locked.className = 'review-locked';
+    locked.innerHTML = `<p class="review-locked-text">${heldBack} more bullet${heldBack === 1 ? '' : 's'} ready, with sources. Decide once below to see the rest.</p><a href="#s-pricing" class="btn btn-ghost">See pricing →</a>`;
+    grid.appendChild(locked);
+  }
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* ─── Scan trigger ─── */
+$('#btn-scan').addEventListener('click', async () => {
+  const jd = $('#ti-jd').value.trim();
+  const resume = $('#ti-resume').value.trim();
+  const errEl = $('#input-error');
+  errEl.hidden = true;
+
+  if (resume.length < 40) { errEl.textContent = 'Need a real resume to scan. Paste your work history above.'; errEl.hidden = false; return; }
+  if (jd.length < 40) { errEl.textContent = 'Need the full job posting. Paste it above.'; errEl.hidden = false; return; }
+
+  // Reveal loading section, scroll to it
+  $('#s-loading').classList.add('visible');
+  $('#s-loading').scrollIntoView({ behavior: REDUCED_MOTION ? 'instant' : 'smooth' });
+
+  // Cycle the narration stages on a timer (the visual layer); the API
+  // returns its own stage events but we don't need to sync them strictly.
+  let stageIdx = 0;
+  setLoadingStage(0);
+  const stageTimer = setInterval(() => {
+    stageIdx = Math.min(stageIdx + 1, STAGES.length - 1);
+    setLoadingStage(stageIdx);
+  }, 4500);
+
+  let result = null;
+  let apiError = null;
+  const accumulator = { rewrite: null, question: null, vault: null };
+  try {
+    await callScan(resume, jd, (event, data) => {
+      if (event === 'rewrite') accumulator.rewrite = data;
+      else if (event === 'question') accumulator.question = data;
+      else if (event === 'vault') accumulator.vault = data;
+      else if (event === 'done') result = { ...data, ...accumulator };
+      else if (event === 'paywall' || event === 'error') apiError = data.message || 'Scan failed.';
+    });
+  } catch (err) {
+    apiError = err.message || 'Couldn\'t reach the server.';
+  }
+  clearInterval(stageTimer);
+
+  if (apiError) {
+    errEl.textContent = apiError;
+    errEl.hidden = false;
+    $('#s-loading').classList.remove('visible');
+    $('#s-input').scrollIntoView({ behavior: REDUCED_MOTION ? 'instant' : 'smooth' });
+    return;
+  }
+  if (!result) {
+    errEl.textContent = 'No result came back. Try once more.';
+    errEl.hidden = false;
+    $('#s-loading').classList.remove('visible');
+    $('#s-input').scrollIntoView({ behavior: REDUCED_MOTION ? 'instant' : 'smooth' });
+    return;
+  }
+
+  // Reveal score section, scroll to it
+  $('#s-loading').classList.remove('visible');
+  $('#s-score').classList.add('visible');
+  $('#s-score').scrollIntoView({ behavior: REDUCED_MOTION ? 'instant' : 'smooth' });
+
+  setTimeout(() => {
+    renderScoreNumber(Number(result.score) || 0);
+    renderVerdict(result.verdict || '');
+    renderBreakdown(result.axes);
+    renderObservation(result);
+  }, REDUCED_MOTION ? 0 : 400);
+
+  // Reveal review section a beat later
+  setTimeout(() => {
+    $('#s-review').classList.add('visible');
+    renderReviewCards(result);
+  }, REDUCED_MOTION ? 0 : 1800);
+
+  // Pricing only makes sense after the user has actually seen the work.
+  // Revealed last so "You've seen the work" is true at the moment it lands.
+  setTimeout(() => {
+    $('#s-pricing').classList.add('visible');
+  }, REDUCED_MOTION ? 0 : 2600);
+});
+</script>
+</body>
+</html>
