@@ -2555,25 +2555,35 @@ button { font: inherit; cursor: pointer; }
 
       <div>
         <ul class="breakdown-list" id="breakdown-list">
-          <li class="breakdown-row" data-w="74">
-            <div class="breakdown-label">Pattern match <small>Problems you've solved → problems they describe</small></div>
-            <div class="breakdown-bar"><div class="breakdown-bar-fill" style="--w: 74%"></div></div>
-            <div class="breakdown-score">74</div>
+          <li class="breakdown-row" data-axis="titleAnchoring" data-w="60">
+            <div class="breakdown-label">Title anchoring <small>Most-recent role title vs the JD title</small></div>
+            <div class="breakdown-bar"><div class="breakdown-bar-fill" style="--w: 60%"></div></div>
+            <div class="breakdown-score">60</div>
           </li>
-          <li class="breakdown-row" data-w="62">
+          <li class="breakdown-row" data-axis="keywordSaturation" data-w="62">
             <div class="breakdown-label">Vocabulary alignment <small>Their words present in your work</small></div>
             <div class="breakdown-bar"><div class="breakdown-bar-fill" style="--w: 62%"></div></div>
             <div class="breakdown-score">62</div>
           </li>
-          <li class="breakdown-row flagged" data-w="38">
-            <div class="breakdown-label">Format readability <small>How the screening software reads your resume</small></div>
+          <li class="breakdown-row flagged" data-axis="skillsStrength" data-w="38">
+            <div class="breakdown-label">Skills coverage <small>Stated requirements visible in your work</small></div>
             <div class="breakdown-bar"><div class="breakdown-bar-fill" style="--w: 38%"></div></div>
             <div class="breakdown-score">38</div>
           </li>
-          <li class="breakdown-row" data-w="80">
-            <div class="breakdown-label">Evidence density <small>Specifics, numbers, named systems</small></div>
+          <li class="breakdown-row" data-axis="yearsExperience" data-w="80">
+            <div class="breakdown-label">Tenure shape <small>Years in role vs what the JD asks</small></div>
             <div class="breakdown-bar"><div class="breakdown-bar-fill" style="--w: 80%"></div></div>
             <div class="breakdown-score">80</div>
+          </li>
+          <li class="breakdown-row" data-axis="formatReadability" data-w="90">
+            <div class="breakdown-label">Format readability <small>How the screening software reads your resume</small></div>
+            <div class="breakdown-bar"><div class="breakdown-bar-fill" style="--w: 90%"></div></div>
+            <div class="breakdown-score">90</div>
+          </li>
+          <li class="breakdown-row" data-axis="education" data-w="90">
+            <div class="breakdown-label">Education match <small>Degree level vs the JD requirement</small></div>
+            <div class="breakdown-bar"><div class="breakdown-bar-fill" style="--w: 90%"></div></div>
+            <div class="breakdown-score">90</div>
           </li>
         </ul>
 
@@ -3885,27 +3895,34 @@ function applyScanResult(result) {
   const verdictEl = $('.score-verdict');
   if (verdictEl && result.verdict) verdictEl.textContent = result.verdict;
 
-  /* breakdown bars — remap real signals into the 4 existing rows. */
+  /* breakdown bars — driven directly from the API's 6-axis payload.
+     Each row carries data-axis matching one of the API axis keys; we look
+     up result.axes[axisKey].score (0-10) and render it as a 0-100 bar.
+     This replaces the prior 4-row remap which derived rows from
+     matched/rewrites stats — those didn't correspond to the real grader
+     output and produced demo numbers that contradicted the API. */
   const rows = $$('.breakdown-row');
-  if (rows.length === 4) {
-    const total = (result.matched?.length || 0) + (result.missing?.length || 0) || 1;
-    const vocab = Math.round(((result.matched?.length || 0) / total) * 100);
-    const accepted = (result.rewrites || []).filter((r) => r && !r.rejected && r.reframed).length;
-    const totalRew = (result.rewrites || []).length || 1;
-    const pattern = Math.round((accepted / totalRew) * 100);
-    const evidence = Math.min(100, Math.round(result.score + 10));
-    const format = result.detected_ats === 'generic' ? 60 : 85;
-    const values = [pattern, vocab, format, evidence];
-    rows.forEach((row, i) => {
-      const v = Math.max(20, Math.min(100, values[i]));
-      row.dataset.w = String(v);
-      const fill = row.querySelector('.breakdown-bar-fill');
-      const num = row.querySelector('.breakdown-score');
-      if (fill) fill.style.setProperty('--w', v + '%');
-      if (num) num.textContent = String(v);
-      if (i === 2 && v < 60) row.classList.add('flagged'); else row.classList.remove('flagged');
-    });
-  }
+  const axes = result.axes || {};
+  rows.forEach((row) => {
+    const key = row.dataset.axis;
+    if (!key) return;
+    const axis = axes[key];
+    if (!axis || typeof axis.score !== 'number') return;
+    // Axis score is 0-10; render as 0-100 for the bar UI.
+    const v = Math.max(5, Math.min(100, Math.round(axis.score * 10)));
+    row.dataset.w = String(v);
+    const fill = row.querySelector('.breakdown-bar-fill');
+    const num = row.querySelector('.breakdown-score');
+    if (fill) fill.style.setProperty('--w', v + '%');
+    if (num) num.textContent = String(v);
+    // Flag any axis below 50 (the user-visible "drag" threshold).
+    if (v < 50) row.classList.add('flagged'); else row.classList.remove('flagged');
+    // Tooltip rationale so a curious user can see why this axis scored
+    // what it did. The rationale is generated by the deterministic scorer.
+    if (typeof axis.rationale === 'string' && axis.rationale.length > 0) {
+      row.title = axis.rationale;
+    }
+  });
 
   /* review cards — render real rewrites. Keep the 3rd "held back" card. */
   renderReviewCards(result.rewrites || [], result.all_rejected);
