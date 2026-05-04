@@ -127,3 +127,100 @@ describe("checkCitedSpan", () => {
     if (!result.ok) expect(result.reason).toBe("length_out_of_bounds");
   });
 });
+
+// REGRESSION: role-header tokens are part of the user's resume context.
+// Acronyms in role titles ("FBA" inside "Amazon (FBA logistics)") used to
+// trip the gate as fabrications because the gate only checked the cited
+// bullet span. The roleHeaderRange optional argument fixes this.
+// Bug caught in 2026-05-04 QA against Run 9.
+const RESUME_WITH_HEADER_ACRONYM = `Marcus Chen
+Seattle, WA
+
+EXPERIENCE
+
+Senior Operations Manager — Amazon (FBA logistics, Pacific Northwest)
+Mar 2022 — Present
+- Owned daily operations for two fulfillment nodes handling combined ~140K units/day across peak season
+- Cut associate-side error rate from 1.4% to 0.6% YoY by reworking the put-wall layout
+
+Operations Manager — Chewy (East Coast fulfillment)
+May 2019 — Feb 2022
+- Ran the inbound dock at the Reno DC during the COVID demand surge
+`;
+
+describe("checkCitedSpan with roleHeaderRange", () => {
+  it("REGRESSION: accepts FBA in rewrite when FBA is in the role header", () => {
+    // Bullet on line 8 cites itself; FBA appears in role header (line 6),
+    // which is now part of the supported-token set when roleHeaderRange
+    // is passed.
+    const result = checkCitedSpan({
+      bullet: {
+        text: "Owned daily operations for two FBA fulfillment nodes handling 140K units/day across peak season",
+        sourceLineRange: [8, 8],
+      },
+      resumeText: RESUME_WITH_HEADER_ACRONYM,
+      roleHeaderRange: [6, 7],
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("WITHOUT roleHeaderRange: same FBA rewrite gets rejected (proves the fix is load-bearing)", () => {
+    const result = checkCitedSpan({
+      bullet: {
+        text: "Owned daily operations for two FBA fulfillment nodes handling 140K units/day across peak season",
+        sourceLineRange: [8, 8],
+      },
+      resumeText: RESUME_WITH_HEADER_ACRONYM,
+      // No roleHeaderRange → header tokens are NOT in supported set
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toBe("tokens_not_in_cited_span");
+      expect(result.offending).toContain("FBA");
+    }
+  });
+
+  it("still rejects fabrications outside both span and header (FBA from Chewy header in Amazon bullet)", () => {
+    // The Amazon bullet (line 8) cites a span that doesn't contain "Reno"
+    // and the role header (lines 6-7) doesn't either — Reno is in the
+    // Chewy header at line 12. roleHeaderRange must NOT leak across roles.
+    const result = checkCitedSpan({
+      bullet: {
+        text: "Owned daily Reno operations for two FBA fulfillment nodes",
+        sourceLineRange: [8, 8],
+      },
+      resumeText: RESUME_WITH_HEADER_ACRONYM,
+      roleHeaderRange: [6, 7], // Amazon header only
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.offending).toContain("Reno");
+    }
+  });
+
+  it("ignores invalid roleHeaderRange (start=0) — falls back to cited-span only", () => {
+    // Defensive: if the caller passes [0, 0] (vault-style sentinel), the
+    // gate should treat it as 'no header range' and not crash on getSpanText.
+    const result = checkCitedSpan({
+      bullet: {
+        text: "Tracked 200+ accounts in Salesforce.",
+        sourceLineRange: [8, 8],
+      },
+      resumeText: RESUME,
+      roleHeaderRange: [0, 0],
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("ignores reversed roleHeaderRange (end<start) — falls back to cited-span only", () => {
+    const result = checkCitedSpan({
+      bullet: {
+        text: "Tracked 200+ accounts in Salesforce.",
+        sourceLineRange: [8, 8],
+      },
+      resumeText: RESUME,
+      roleHeaderRange: [10, 5],
+    });
+    expect(result.ok).toBe(true);
+  });
+});
