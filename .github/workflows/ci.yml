@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.13
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Install PDF tooling (Chrome + poppler)
+        # poppler-utils gives us pdftotext + pdffonts for the PDF render
+        # snapshot test (lib/__tests__/pdf-render.test.ts). Chrome is
+        # preinstalled on ubuntu-latest at /usr/bin/google-chrome but we
+        # install poppler explicitly.
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Test
+        env:
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+        run: bun test
