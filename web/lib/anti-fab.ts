@@ -212,8 +212,21 @@ export type CitedSpanResult =
   | { ok: true }
   | { ok: false; reason: "invalid_span" | "tokens_not_in_cited_span" | "length_out_of_bounds"; offending: string[] };
 
-export function checkCitedSpan(args: { bullet: CitedBullet; resumeText: string }): CitedSpanResult {
-  const { bullet, resumeText } = args;
+export function checkCitedSpan(args: {
+  bullet: CitedBullet;
+  resumeText: string;
+  /**
+   * Optional role-header line range that this bullet belongs under.
+   * When provided, tokens that appear in the role header (e.g. "FBA" inside
+   * a header line "Senior Operations Manager — Amazon (FBA logistics)") are
+   * treated as supported even though they're outside the cited bullet span.
+   * The header IS part of the user's resume context — denying it produces
+   * false-positives every time a rewrite legitimately surfaces an acronym
+   * from the role title (caught in 2026-05-04 QA against Run 9 / Amazon).
+   */
+  roleHeaderRange?: [number, number];
+}): CitedSpanResult {
+  const { bullet, resumeText, roleHeaderRange } = args;
   const [start, end] = bullet.sourceLineRange;
   const span = getSpanText(resumeText, start, end);
   if (!span) {
@@ -228,26 +241,34 @@ export function checkCitedSpan(args: { bullet: CitedBullet; resumeText: string }
     return { ok: false, reason: "length_out_of_bounds", offending: [`source=${spanWords} words, reframe=${reWords} words`] };
   }
 
-  const offending: string[] = [];
-  const spanLower = span.toLowerCase();
+  // Build the supported-text set: cited bullet span + role header range
+  // (when provided). Header-only matches should never count as fabrication.
+  const headerText =
+    roleHeaderRange && roleHeaderRange[0] > 0 && roleHeaderRange[1] >= roleHeaderRange[0]
+      ? (getSpanText(resumeText, roleHeaderRange[0], roleHeaderRange[1]) ?? "")
+      : "";
+  const supportedText = headerText ? `${span}\n${headerText}` : span;
+  const supportedLower = supportedText.toLowerCase();
 
-  // Numbers must appear verbatim in cited span.
+  const offending: string[] = [];
+
+  // Numbers must appear verbatim in supported text (cited span ∪ role header).
   for (const num of extractTokens(bullet.text, NUMBER_RE)) {
-    if (!span.includes(num)) offending.push(num);
+    if (!supportedText.includes(num)) offending.push(num);
   }
   // Acronyms (case-sensitive).
   for (const acro of extractTokens(bullet.text, ACRONYM_RE)) {
     if (SAFE_TOKENS.has(acro)) continue;
-    if (!span.includes(acro)) offending.push(acro);
+    if (!supportedText.includes(acro)) offending.push(acro);
   }
   // Multi-word proper nouns.
   for (const prop of extractTokens(bullet.text, MULTI_PROPER_RE)) {
-    if (!spanLower.includes(prop.toLowerCase())) offending.push(prop);
+    if (!supportedLower.includes(prop.toLowerCase())) offending.push(prop);
   }
   // Single-word capitalized terms NOT at sentence start.
   for (const prop of extractMidSentenceCaps(bullet.text)) {
     if (SAFE_TOKENS.has(prop)) continue;
-    if (!spanLower.includes(prop.toLowerCase())) offending.push(prop);
+    if (!supportedLower.includes(prop.toLowerCase())) offending.push(prop);
   }
 
   if (offending.length > 0) {
