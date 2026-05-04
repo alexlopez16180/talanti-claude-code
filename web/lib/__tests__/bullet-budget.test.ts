@@ -92,12 +92,12 @@ describe("allocateBullets — paid acquisition JD against marketing-history resu
     );
   });
 
-  it("5-role resume goes to 1-page mode with cap ≤ 11", () => {
+  it("5-role resume goes to 1-page mode with cap ≤ 12", () => {
     const roles = extractRoleBlocks(RESUME_5_ROLES);
     const { allocations: allocs, pageMode } = allocateBullets(roles, PAID_ACQUISITION_JD);
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
     expect(pageMode).toBe("1page");
-    expect(total).toBeLessThanOrEqual(11);
+    expect(total).toBeLessThanOrEqual(12);
   });
 
   it("every kept role has at least 1 bullet — no header-only roles", () => {
@@ -188,7 +188,7 @@ Engineer 2016 — 2018
     const { allocations: allocs, pageMode } = allocateBullets(roles, "Need a React engineer who built React apps for Meta, Google, AWS, Stripe.");
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
     expect(pageMode).toBe("1page");
-    expect(total).toBeLessThanOrEqual(11);
+    expect(total).toBeLessThanOrEqual(12);
     // Every kept role has ≥ 1 bullet (no header-only).
     for (const a of allocs) expect(a.targetBullets).toBeGreaterThanOrEqual(1);
   });
@@ -250,19 +250,19 @@ Engineer 2014 — 2016
       expect(total).toBeGreaterThanOrEqual(14);
     } else {
       expect(pageMode).toBe("1page");
-      expect(total).toBeLessThanOrEqual(11);
+      expect(total).toBeLessThanOrEqual(12);
     }
   });
 });
 
 describe("allocateBullets — role drop behavior (matches cowork pattern)", () => {
   it("drops lowest-relevance roles entirely when forced over budget", () => {
-    // 12 roles, each with 1 thin bullet. 12 ≥ ROLES_TRIGGER_2 (7) but
-    // naturalTotal = 12 < MIN_2PAGE (14) so 2-page mode falls back to
-    // 1-page. cap_1 = 10. Every role at floor 1, can't trim within
-    // a role → drop 2 roles entirely.
+    // 15 roles, each with 1 thin bullet. 15 ≥ ROLES_TRIGGER_2 (7) but
+    // naturalTotal = 15 > MIN_2PAGE (14) so 2-page mode triggers.
+    // cap_2 = 20. With 15 single-bullet roles fitting under cap 20,
+    // no drops. We need natural > 20. Let's use 22 single-bullet roles.
     const lines: string[] = ["Name", "test@example.com", "", "EXPERIENCE", ""];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 22; i++) {
       const yearStart = 2024 - i;
       lines.push(`Company ${i}`);
       lines.push(`Engineer ${yearStart} — ${yearStart + 1}`);
@@ -279,7 +279,7 @@ describe("allocateBullets — role drop behavior (matches cowork pattern)", () =
     expect(droppedRoles.length).toBeGreaterThan(0);
     // Total fits the budget.
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
-    const cap = pageMode === "2page" ? 20 : 11;
+    const cap = pageMode === "2page" ? 20 : 12;
     expect(total).toBeLessThanOrEqual(cap);
     // Most-recent role (Company 0) stayed.
     expect(allocs.find((a) => a.headerText.includes("Company 0"))).toBeDefined();

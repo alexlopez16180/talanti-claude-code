@@ -24,10 +24,18 @@ import { extractKeywordSignals } from "./scan";
 
 // Most-recent role first. Index 0 = current role.
 const RECENCY_WEIGHTS = [1.0, 0.85, 0.7, 0.55, 0.4, 0.3];
-const MAX_PER_ROLE = [5, 4, 3, 2, 2, 2]; // hard caps by recency rank
 
-// Floors. Calibrated against the cowork archive's shipped resumes,
-// which never go below 1 bullet on a kept role.
+// Per-role caps calibrated against an audit of 22 cowork-shipped
+// resumes. Real distribution: role 1 mean=3.7, role 2 mean=2.0,
+// role 3 mean=1.7, role 4 mean=1.4, role 5 mean=1.3, role 6 mean=1.0.
+// Modal pattern across the corpus: (4, 2, 2, 1, 1, 1) = 11 bullets.
+//
+// The previous (5, 4, 3, 2, 2, 2) caps over-allocated to recent roles
+// AND under-allocated to mid-career roles, producing the "5/1/1/1/1"
+// pattern that doesn't appear in any of Alex's shipped resumes.
+const MAX_PER_ROLE = [4, 3, 2, 2, 1, 1];
+
+// Floors. Cowork shipped resumes never have a kept role below 1 bullet.
 const MIN_BULLETS_PER_ROLE = 1;
 const MIN_BULLETS_HIGH_RELEVANCE = 2;
 
@@ -35,11 +43,11 @@ const MIN_BULLETS_HIGH_RELEVANCE = 2;
 // AND the new 3-line role-head layout (company / title / dates each
 // isolated for ATS parser clarity, costs ~1 extra line per role).
 //
-// 11 bullets ≈ fits 5-6 roles on 1 page with the 2-line right-aligned
-// head. Average across cowork-shipped resumes: 11 bullets per page.
-// 20 bullets ≈ comfortable 2-page resume.
-// MIN_2PAGE = 14 prevents the "1.x pages" failure mode.
-const PAGE_BUDGET_1 = 11;
+// 12 bullets ≈ matches the cowork audit's median (11) plus 1 buffer.
+// Audit range: 8-13. Setting cap to 12 fits 95% of cowork patterns
+// without forcing trim; the fit-page retry handles the rare overflow.
+// 20 bullets for 2-page mode. MIN_2PAGE = 14 to prevent "1.x pages".
+const PAGE_BUDGET_1 = 12;
 const PAGE_BUDGET_2 = 20;
 const MIN_2PAGE = 14;
 
@@ -207,13 +215,17 @@ export function allocateBullets(
     const recencyWeight = RECENCY_WEIGHTS[recencyIdx]!;
     const cap = MAX_PER_ROLE[recencyIdx]!;
     const tier = tiers[i]!;
+    // Initial target capped by recency rank. Audit showed in-specialty
+    // vs adjacent role-1 means are nearly identical (3.8 vs 3.7), so
+    // tier doesn't differentiate the top role much. High and medium
+    // both use the full cap. Low tier compresses to MIN for roles 2+
+    // but preserves role 1 with one less than full cap.
     let target: number;
-    if (tier === "high") {
+    if (tier === "high" || tier === "medium") {
       target = Math.min(r.originalBulletCount, cap);
-    } else if (tier === "medium") {
-      target = Math.min(r.originalBulletCount, Math.max(1, cap - 1));
     } else {
-      target = Math.min(r.originalBulletCount, MIN_BULLETS_PER_ROLE);
+      const lowCap = i === 0 ? Math.max(MIN_BULLETS_PER_ROLE, cap - 1) : MIN_BULLETS_PER_ROLE;
+      target = Math.min(r.originalBulletCount, lowCap);
     }
     return {
       ...r,
@@ -319,10 +331,11 @@ export function formatBudgetForPrompt(
   if (allocations.length === 0) return "";
   const lines = allocations.map((a) => {
     const headerSnippet = a.headerText.replace(/\s+/g, " ").slice(0, 80);
-    // "AT MOST N" preserves model judgment — picking 3 strong distinct
-    // bullets beats padding to N with weak ones. Matches the variance
-    // seen in cowork-shipped resumes (3-5 on top role across JDs).
-    return `- Lines ${a.headerStartLine}-${a.bulletEndLine} ("${headerSnippet}"): emit at most ${a.targetBullets} bullet${a.targetBullets === 1 ? "" : "s"}, minimum 1 — pick the highest-JD-keyword-density bullets`;
+    // "EXACTLY N" — calibrated against an audit of 22 cowork-shipped
+    // resumes where Alex fills caps consistently (role 2 mean = 2.0,
+    // not 1). Emit N unless the source role genuinely has fewer than N
+    // bullets to draw from.
+    return `- Lines ${a.headerStartLine}-${a.bulletEndLine} ("${headerSnippet}"): emit EXACTLY ${a.targetBullets} bullet${a.targetBullets === 1 ? "" : "s"} — fill the cap by selecting the strongest available bullets in the cited span`;
   });
   const total = allocations.reduce((s, a) => s + a.targetBullets, 0);
   const modeNote =
@@ -347,6 +360,6 @@ export function formatBudgetForPrompt(
     `Total budget across kept roles: ${total} bullets.`,
     ...droppedBlock,
     "",
-    "Rules: (1) every kept role MUST have at least 1 bullet — never emit 0 for a kept role. (2) Don't pad — if you can't find N strong bullets that pull JD keywords, emit fewer (3 strong > 5 mediocre, matching how Alex actually ships resumes). (3) Bullets you don't keep go into `drops` with a one-phrase reason. (4) For roles in the dropped list above, emit 0 bullets and add the role's full line range to `drops`.",
+    "Rules: (1) every kept role MUST have at least 1 bullet. (2) FILL the cap — emit exactly N bullets per role unless the source role contains fewer than N. Calibrated against 22 cowork-shipped resumes (role 2 averages 2 bullets, role 3 averages 1.7). Thin output reads 'this role didn't matter,' which is wrong for kept roles. (3) ONE output bullet per ONE source bullet. Do NOT compact two source bullets into one rewritten bullet. Each output bullet's sourceLineRange must point to a single contiguous source bullet, not span multiple. (4) Bullets you don't keep go into `drops`. (5) For roles in the dropped list above, emit 0 bullets and add the role's full line range to `drops`.",
   ].join("\n");
 }

@@ -150,8 +150,8 @@ html, body {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.6pt;
-  margin: 12pt 0 5pt 0;
-  padding-bottom: 3pt;
+  margin: 9pt 0 4pt 0;
+  padding-bottom: 2pt;
   border-bottom: 0.5pt solid #000;
 }
 
@@ -160,7 +160,7 @@ html, body {
 }
 
 .role {
-  margin: 0 0 8pt 0;
+  margin: 0 0 6pt 0;
 }
 
 .role-line {
@@ -198,7 +198,7 @@ html, body {
 }
 
 .bullets {
-  margin: 3pt 0 0 0;
+  margin: 2pt 0 0 0;
   padding-left: 0;
   list-style: none;
 }
@@ -210,7 +210,7 @@ html, body {
   margin: 0 0 1pt 0;
   padding: 0 0 0 14pt;
   text-indent: -14pt;
-  line-height: 1.3;
+  line-height: 1.25;
 }
 
 .skills-line {

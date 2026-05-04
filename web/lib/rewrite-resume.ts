@@ -269,13 +269,50 @@ export async function rewriteResume(args: {
       list.push(bullet);
       byAlloc.set(allocIdx, list);
     }
+    const resumeLines = args.resumeText.split(/\r?\n/);
     for (let i = 0; i < allocations.length; i++) {
-      const cap = allocations[i]!.targetBullets;
+      const alloc = allocations[i]!;
+      const cap = alloc.targetBullets;
       const list = byAlloc.get(i) ?? [];
       // Keep first `cap` (LLM is asked to emit highest-keyword first).
       for (const b of list.slice(0, cap)) budgetedBullets.push(b);
       for (const b of list.slice(cap)) {
         drops.push({ sourceLineRange: b.sourceLineRange, reason: "over_budget" });
+      }
+      // Defensive backfill: if the LLM under-emitted on this role
+      // (e.g., shifted bullets to a more JD-relevant role despite the
+      // budget instruction), pad with verbatim source bullets from
+      // un-cited lines in the role's bullet block. Calibrated against
+      // cowork resumes where role 2 averages 2 bullets — empty roles
+      // misrepresent the user's career.
+      const emittedForRole = Math.min(list.length, cap);
+      const stillNeeded = cap - emittedForRole;
+      if (stillNeeded > 0) {
+        const emittedSourceLines = new Set<number>();
+        for (const b of list.slice(0, cap)) {
+          for (let ln = b.sourceLineRange[0]; ln <= b.sourceLineRange[1]; ln++) {
+            emittedSourceLines.add(ln);
+          }
+        }
+        const BULLET_RE = /^\s*[-•*·▪◦]\s+/;
+        let added = 0;
+        for (
+          let ln = alloc.bulletStartLine;
+          ln <= alloc.bulletEndLine && added < stillNeeded;
+          ln++
+        ) {
+          if (emittedSourceLines.has(ln)) continue;
+          const sourceLine = resumeLines[ln - 1] ?? "";
+          if (!BULLET_RE.test(sourceLine)) continue;
+          const text = sourceLine.replace(BULLET_RE, "").trim();
+          if (text.length === 0) continue;
+          budgetedBullets.push({
+            text,
+            sourceLineRange: [ln, ln],
+            role: alloc.headerText.slice(0, 80),
+          });
+          added++;
+        }
       }
     }
     // Bullets that didn't bin to any allocation (e.g. line numbers off)
