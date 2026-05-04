@@ -360,13 +360,13 @@ function scoreEducation(resume: string, jd: string): AxisScore {
 // produce the same text — picked deterministically by composite hash.
 const WEAKEST_FLAVOR: Record<keyof ScoreBreakdown["axes"], string[]> = {
   titleAnchoring: [
-    "The most-recent title doesn't echo the JD title — that's the first thing the screener compares.",
+    "The most-recent title doesn't echo the JD title. That's the first thing the screener compares.",
     "Title overlap is thin. The recent role reads as adjacent, not the same job.",
     "The header line of your most recent role reads as a different job to the screener.",
   ],
   keywordSaturation: [
     "The vocabulary the screener is looking for isn't in the resume yet.",
-    "JD terms are missing — not the work, just the words.",
+    "JD terms are missing. Not the work, just the words.",
     "Keyword overlap is the loose joint here.",
   ],
   skillsStrength: [
@@ -382,7 +382,7 @@ const WEAKEST_FLAVOR: Record<keyof ScoreBreakdown["axes"], string[]> = {
   formatReadability: [
     "The format itself is fighting the parser before the content gets read.",
     "Structure costs you points before vocabulary does.",
-    "Section structure is the first thing to fix — it changes everything downstream.",
+    "Section structure is the first thing to fix. It changes everything downstream.",
   ],
   education: [
     "Education credential doesn't match what the JD asks for.",
@@ -398,7 +398,9 @@ function pickFlavor(composite: number, axis: keyof ScoreBreakdown["axes"]): stri
   return bank[idx]!;
 }
 
-function verdictFor(composite: number, axes: ScoreBreakdown["axes"]): string {
+// Exported for unit testing — also a clean utility if a future caller
+// wants verdict copy without going through the full scoreResumeDeterministic.
+export function verdictFor(composite: number, axes: ScoreBreakdown["axes"]): string {
   // Find the weakest axis (lowest score). Hanus-voice verdict varies by both
   // composite band AND which axis is dragging — so two 9.5 scores with
   // different weak axes don't read identically.
@@ -415,7 +417,7 @@ function verdictFor(composite: number, axes: ScoreBreakdown["axes"]): string {
     return `Very strong match overall. ${flavor}`;
   }
   if (composite >= 8.5) {
-    if (weakestScore >= 7) return "Strong match. The vocabulary already lines up — the rewrite will sharpen, not move, the score.";
+    if (weakestScore >= 7) return "Strong match. The vocabulary already lines up. The rewrite will sharpen, not move, the score.";
     return `Strong match overall. ${flavor}`;
   }
   if (composite >= 7.5) {
