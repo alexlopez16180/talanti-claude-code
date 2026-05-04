@@ -48,16 +48,19 @@ function renderContactLines(c: ResumeData["contact"]): string {
 }
 
 function renderRole(role: ResumeData["experience"][number]): string {
-  // 2-line role head, parser-friendly:
-  //   Line 1: <Company, location>            (no flex — inline comma)
-  //   Line 2: <Title, italic>     <Dates, right-aligned>
+  // 3-line role head — parser-friendly to a fault. Each line carries
+  // exactly one field type so ATS extractors can't conflate them:
+  //   Line 1: <Company> [(qualifier)], <Location>     ← bold, anchor
+  //   Line 2: <Title>                                  ← italic, isolated
+  //   Line 3: <Dates>                                  ← isolated date string
   //
-  // Inline "Company, Location" reads as a single coherent token to ATS
-  // parsers (OpenResume, Workday, Lever). The previous flex-with-tab
-  // layout caused short company names like "Vendasta" to lose their
-  // job titles in extraction — the parser treated each \t-separated
-  // segment as a different field. Comma keeps everything in one logical
-  // entity per line.
+  // Why this shape: the prior 2-line layout used a flex `\t` separator
+  // to right-align dates next to the title. OpenResume's parser
+  // (and likely Workday/Lever) sometimes mis-segmented short company
+  // names like "Vendasta" — when the title shared a line with the
+  // tab-separated date, the parser dropped the title field. Putting
+  // each field on its own line eliminates the ambiguity. Costs ~1
+  // extra line of vertical space per role; worth it for parser hits.
   const qualifier = role.companyQualifier
     ? ` <span class="role-qualifier">${escape(role.companyQualifier)}</span>`
     : "";
@@ -65,8 +68,11 @@ function renderRole(role: ResumeData["experience"][number]): string {
     ? `<span class="role-location-inline">, ${escape(role.location)}</span>`
     : "";
   const lineOne = `<div class="role-line role-line-1"><span class="role-company">${escape(role.company)}</span>${qualifier}${locationInline}</div>`;
-  const lineTwo = role.title || role.dates
-    ? `<div class="role-line role-line-2"><span class="role-title">${escape(role.title)}</span><span class="role-dates">${escape(role.dates)}</span></div>`
+  const lineTwo = role.title
+    ? `<div class="role-line role-line-2"><span class="role-title">${escape(role.title)}</span></div>`
+    : "";
+  const lineThree = role.dates
+    ? `<div class="role-line role-line-3"><span class="role-dates">${escape(role.dates)}</span></div>`
     : "";
   // Embed the • glyph LITERALLY in the bullet text. CSS-rendered
   // disc bullets (list-style: disc) don't appear in the PDF text
@@ -79,7 +85,7 @@ function renderRole(role: ResumeData["experience"][number]): string {
         .map((b) => `  <li>• ${escape(b)}</li>`)
         .join("\n")}\n</ul>`
     : "";
-  return `<div class="role">\n${lineOne}\n${lineTwo}\n${bullets}\n</div>`;
+  return `<div class="role">\n${lineOne}\n${lineTwo}\n${lineThree}\n${bullets}\n</div>`;
 }
 
 const CSS = `
@@ -147,23 +153,26 @@ html, body {
 }
 
 .role {
-  margin: 0 0 10pt 0;
+  margin: 0 0 8pt 0;
 }
 
 .role-line {
   font-size: 10.5pt;
+  line-height: 1.25;
 }
 
 .role-line-1 {
-  /* Inline: Company [Qualifier], Location — one logical line for parsers. */
+  /* Company, Location — bold anchor for the role. */
 }
 
 .role-line-2 {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12pt;
-  margin-top: 1pt;
+  /* Title, italic — own line. */
+}
+
+.role-line-3 {
+  /* Dates, own line. Smaller font to retain visual hierarchy. */
+  font-size: 9.5pt;
+  line-height: 1.2;
 }
 
 .role-company {
@@ -186,9 +195,6 @@ html, body {
 
 .role-dates {
   font-weight: 400;
-  font-size: 10pt;
-  white-space: nowrap;
-  text-align: right;
 }
 
 .bullets {

@@ -112,18 +112,24 @@ describe("renderResumeHtml", () => {
     expect(html).toContain("font-style: italic");
   });
 
-  it("renders role line 1 inline (company, location) and right-aligns dates on line 2", () => {
+  it("renders role head as 3 isolated lines: company / title / dates", () => {
     const html = renderResumeHtml(sample);
     expect(html).toContain("role-line-1");
     expect(html).toContain("role-line-2");
-    // Location is inline with company on line 1 — comma separator
-    // keeps it as one logical line for ATS parsers.
+    expect(html).toContain("role-line-3");
+    // Location inline with company on line 1.
     expect(html).toContain("role-location-inline");
     expect(html).toContain(", San Francisco, CA");
-    // Dates flex-right on line 2 only.
+    // Title and dates each on their own line — no flex/tab to confuse parsers.
+    expect(html).toContain('class="role-title"');
     expect(html).toContain('class="role-dates"');
-    expect(html).toContain("display: flex");
-    expect(html).toContain("justify-content: space-between");
+    // Verify line 1 (company), line 2 (title), line 3 (dates) order.
+    const bodyStart = html.indexOf("<body>");
+    const companyIdx = html.indexOf("Acme Corp", bodyStart);
+    const titleIdx = html.indexOf("Senior Engineer", bodyStart);
+    const dateIdx = html.indexOf("Jan 2023 — Present", bodyStart);
+    expect(companyIdx).toBeLessThan(titleIdx);
+    expect(titleIdx).toBeLessThan(dateIdx);
   });
 
   it("renders tagline below name when present", () => {

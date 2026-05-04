@@ -28,37 +28,49 @@ export type FitResult = {
 // chars after pdf-parse) reads as orphaned at the bottom of page 2.
 const SPARSE_PAGE2_CHARS = 600;
 
-// How many bullets to trim per retry.
+// How many bullets to trim per retry pass.
 const TRIM_PER_RETRY = 2;
+// Max retry passes before giving up. Each pass trims TRIM_PER_RETRY
+// bullets from the oldest role and re-renders. 3 passes = up to 6
+// bullets trimmed total — covers borderline 1.x-page overflows.
+const MAX_RETRY_PASSES = 3;
 
 export async function renderResumeWithPageFit(
   data: ResumeData,
   desiredMode: "1page" | "2page",
   timeoutMs = 30_000,
 ): Promise<FitResult> {
-  const pdf = await renderResumeToPdf(data, { pageMode: desiredMode, timeoutMs });
-  const stats = await measurePdf(pdf);
+  let currentData = data;
+  let pdf = await renderResumeToPdf(currentData, { pageMode: desiredMode, timeoutMs });
+  let stats = await measurePdf(pdf);
+  let retried = false;
 
-  // 1-page mode but content overflowed → trim and retry.
-  if (desiredMode === "1page" && stats.pages > 1) {
-    const trimmed = trimLastBullets(data, TRIM_PER_RETRY);
-    if (changed(data, trimmed)) {
-      const retryPdf = await renderResumeToPdf(trimmed, { pageMode: "1page", timeoutMs });
-      const retryStats = await measurePdf(retryPdf);
-      return {
-        pdf: retryPdf,
-        pages: retryStats.pages,
-        pageMode: "1page",
-        retried: true,
-        page2Sparse: false,
-      };
+  // 1-page overflow: trim and re-render up to MAX_RETRY_PASSES times.
+  // The 3-line role head + skills section + education leaves a tight
+  // budget; some inputs need 2-3 trim passes to consolidate.
+  if (desiredMode === "1page") {
+    for (let pass = 0; pass < MAX_RETRY_PASSES && stats.pages > 1; pass++) {
+      const trimmed = trimLastBullets(currentData, TRIM_PER_RETRY);
+      if (!changed(currentData, trimmed)) break; // can't trim further
+      currentData = trimmed;
+      pdf = await renderResumeToPdf(currentData, { pageMode: "1page", timeoutMs });
+      stats = await measurePdf(pdf);
+      retried = true;
     }
+    return {
+      pdf,
+      pages: stats.pages,
+      pageMode: "1page",
+      retried,
+      page2Sparse: false,
+    };
   }
 
-  // 2-page mode but page 2 is sparse → trim into 1 page.
+  // 2-page mode but page 2 is sparse → collapse to 1 page (one trim
+  // pass is usually enough since 2-page implies enough natural content).
   if (desiredMode === "2page" && stats.pages === 2 && stats.charsLastPage < SPARSE_PAGE2_CHARS) {
-    const trimmed = trimLastBullets(data, TRIM_PER_RETRY);
-    if (changed(data, trimmed)) {
+    const trimmed = trimLastBullets(currentData, TRIM_PER_RETRY);
+    if (changed(currentData, trimmed)) {
       const retryPdf = await renderResumeToPdf(trimmed, { pageMode: "1page", timeoutMs });
       const retryStats = await measurePdf(retryPdf);
       return {
@@ -75,7 +87,7 @@ export async function renderResumeWithPageFit(
     pdf,
     pages: stats.pages,
     pageMode: desiredMode,
-    retried: false,
+    retried,
     page2Sparse:
       desiredMode === "2page" && stats.pages === 2 && stats.charsLastPage < SPARSE_PAGE2_CHARS,
   };

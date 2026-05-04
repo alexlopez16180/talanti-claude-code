@@ -92,12 +92,12 @@ describe("allocateBullets — paid acquisition JD against marketing-history resu
     );
   });
 
-  it("5-role resume goes to 1-page mode with cap ≤ 12", () => {
+  it("5-role resume goes to 1-page mode with cap ≤ 9", () => {
     const roles = extractRoleBlocks(RESUME_5_ROLES);
     const { allocations: allocs, pageMode } = allocateBullets(roles, PAID_ACQUISITION_JD);
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
     expect(pageMode).toBe("1page");
-    expect(total).toBeLessThanOrEqual(12);
+    expect(total).toBeLessThanOrEqual(9);
   });
 
   it("every kept role has at least 1 bullet — no header-only roles", () => {
@@ -188,7 +188,7 @@ Engineer 2016 — 2018
     const { allocations: allocs, pageMode } = allocateBullets(roles, "Need a React engineer who built React apps for Meta, Google, AWS, Stripe.");
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
     expect(pageMode).toBe("1page");
-    expect(total).toBeLessThanOrEqual(12);
+    expect(total).toBeLessThanOrEqual(9);
     // Every kept role has ≥ 1 bullet (no header-only).
     for (const a of allocs) expect(a.targetBullets).toBeGreaterThanOrEqual(1);
   });
@@ -250,17 +250,19 @@ Engineer 2014 — 2016
       expect(total).toBeGreaterThanOrEqual(14);
     } else {
       expect(pageMode).toBe("1page");
-      expect(total).toBeLessThanOrEqual(10);
+      expect(total).toBeLessThanOrEqual(9);
     }
   });
 });
 
 describe("allocateBullets — role drop behavior (matches cowork pattern)", () => {
   it("drops lowest-relevance roles entirely when forced over budget", () => {
-    // 14 roles, each with 1 thin bullet. 14 > PAGE_BUDGET_1 (12), and
-    // every role is at floor 1, so trim has to drop full roles.
+    // 12 roles, each with 1 thin bullet. 12 ≥ ROLES_TRIGGER_2 (7) but
+    // naturalTotal = 12 < MIN_2PAGE (14) so 2-page mode falls back to
+    // 1-page. cap_1 = 10. Every role at floor 1, can't trim within
+    // a role → drop 2 roles entirely.
     const lines: string[] = ["Name", "test@example.com", "", "EXPERIENCE", ""];
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 12; i++) {
       const yearStart = 2024 - i;
       lines.push(`Company ${i}`);
       lines.push(`Engineer ${yearStart} — ${yearStart + 1}`);
@@ -269,7 +271,7 @@ describe("allocateBullets — role drop behavior (matches cowork pattern)", () =
     }
     const text = lines.join("\n") + "EDUCATION\nB.S., MIT\n";
     const roles = extractRoleBlocks(text);
-    expect(roles.length).toBeGreaterThanOrEqual(13);
+    expect(roles.length).toBeGreaterThanOrEqual(11);
     const { allocations: allocs, droppedRoles, pageMode } = allocateBullets(roles, "Engineer doing stuff");
     // Every kept role has ≥ 1 bullet. No header-only.
     for (const a of allocs) expect(a.targetBullets).toBeGreaterThanOrEqual(1);
@@ -277,7 +279,7 @@ describe("allocateBullets — role drop behavior (matches cowork pattern)", () =
     expect(droppedRoles.length).toBeGreaterThan(0);
     // Total fits the budget.
     const total = allocs.reduce((s, a) => s + a.targetBullets, 0);
-    const cap = pageMode === "2page" ? 22 : 12;
+    const cap = pageMode === "2page" ? 18 : 9;
     expect(total).toBeLessThanOrEqual(cap);
     // Most-recent role (Company 0) stayed.
     expect(allocs.find((a) => a.headerText.includes("Company 0"))).toBeDefined();

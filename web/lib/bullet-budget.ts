@@ -32,15 +32,17 @@ const MIN_BULLETS_PER_ROLE = 1;
 const MIN_BULLETS_HIGH_RELEVANCE = 2;
 
 // Page-budget tiers — calibrated against actual shipped cowork resumes
-// (avg 10-12 bullets per page, 5-6 roles per resume).
+// AND the new 3-line role-head layout (company / title / dates each
+// isolated for ATS parser clarity, costs ~1 extra line per role).
 //
-// 12 bullets ≈ matches the average shipped 1-page resume (cookunity=10,
-// connected_creative=11, ebay=12, makeship=11, roveir=11).
-// 22 bullets ≈ comfortable 2-page resume with EDUCATION on page 2.
-// MIN_2PAGE = 16 prevents the "1.x pages" failure mode.
-const PAGE_BUDGET_1 = 12;
-const PAGE_BUDGET_2 = 22;
-const MIN_2PAGE = 16;
+// 9 bullets ≈ fits 5-6 roles on 1 page with the 3-line head + skills
+// section + education. Borderline cases get trimmed by the
+// renderResumeWithPageFit retry loop (lib/pdf/fit-page.ts).
+// 18 bullets ≈ comfortable 2-page resume.
+// MIN_2PAGE = 14 prevents the "1.x pages" failure mode.
+const PAGE_BUDGET_1 = 9;
+const PAGE_BUDGET_2 = 18;
+const MIN_2PAGE = 14;
 
 // Auto-trigger thresholds for 2-page mode.
 const ROLES_TRIGGER_2 = 7;

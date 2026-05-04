@@ -442,8 +442,20 @@ function parseEducation(lines: string[]): ResumeEducation[] {
       continue;
     }
     if (!cur) {
-      // Real-world shape: "Degree Name, School Name (qualifier) | cert1, cert2".
-      // Split off certificates after the first ` | ` (or `|`).
+      // Education line shapes we support, in order of preference:
+      //   "School (qualifier), Degree, Discipline, Year | certs"  ← preferred
+      //   "School, Degree, Year | certs"
+      //   "Degree, School | certs"                                  ← legacy
+      //
+      // Strategy:
+      //   1. Split off the part after `|` as `details` (certifications).
+      //   2. Find a 4-digit year (19xx/20xx) anywhere in the head;
+      //      pull it out as `dates`.
+      //   3. Of what's left, identify which segment is the school
+      //      (contains "university"/"college"/"institute" or matches
+      //      standalone-school keywords) and which is the degree
+      //      (contains "bachelor"/"master"/"B.A."/"B.S." etc.).
+      //      Default to school-first when unambiguous.
       let head = line;
       let details: string | undefined;
       const pipeIdx = line.search(/\s*\|\s*/);
@@ -451,15 +463,72 @@ function parseEducation(lines: string[]): ResumeEducation[] {
         head = line.slice(0, pipeIdx).trim();
         details = line.slice(pipeIdx).replace(/^\s*\|\s*/, "").trim() || undefined;
       }
-      // Then split degree from school on the first comma.
-      const commaIdx = head.indexOf(",");
-      let degree = head;
-      let school = "";
-      if (commaIdx > 0) {
-        degree = head.slice(0, commaIdx).trim();
-        school = head.slice(commaIdx + 1).trim();
+
+      // Pull the year out.
+      let dates: string | undefined;
+      const yearMatch = head.match(/\b(19|20)\d{2}\b/);
+      if (yearMatch) {
+        dates = yearMatch[0];
+        // Remove the year + any surrounding "," from head.
+        head = head
+          .replace(new RegExp(`,?\\s*${yearMatch[0]}\\s*,?`), ", ")
+          .replace(/,\s*,/g, ",")
+          .replace(/,\s*$/, "")
+          .trim();
       }
-      cur = { degree, school, ...(details ? { details } : {}) };
+
+      // Heuristic-split degree from school. We look for known school
+      // keywords in each comma-separated segment; the segment with a
+      // school keyword is the school. Everything else becomes degree.
+      const schoolKeywords =
+        /\b(university|college|institute|school|polytechnic|academy)\b/i;
+      const degreeKeywords =
+        /\b(b\.?s\.?|b\.?a\.?|b\.?comm?\.?|m\.?s\.?|m\.?a\.?|m\.?b\.?a\.?|ph\.?d\.?|bachelor|master|doctor|associate|diploma|certificate)\b/i;
+
+      const segments = head.split(/\s*,\s*/).filter(Boolean);
+      let school = "";
+      let degree = "";
+      const unclassified: string[] = [];
+      for (const seg of segments) {
+        if (!school && schoolKeywords.test(seg)) {
+          school = seg;
+        } else if (!degree && degreeKeywords.test(seg)) {
+          degree = seg;
+        } else {
+          unclassified.push(seg);
+        }
+      }
+      // Append unclassified segments to degree (specialty/discipline like
+      // "Marketing" after "Bachelor of Commerce"). If no degree found
+      // but we have unclassified, treat them as degree.
+      if (degree && unclassified.length > 0) {
+        degree = [degree, ...unclassified].join(", ");
+      } else if (!degree && unclassified.length > 0) {
+        degree = unclassified.join(", ");
+      }
+      // School fallback: when no school keyword matches (acronyms like
+      // "MIT", "UCLA"), use the first unclassified segment as school
+      // and treat the rest as degree.
+      if (!school && segments.length >= 2 && degree) {
+        // Pull the first segment that's NOT the degree into school.
+        for (const seg of segments) {
+          if (seg !== degree.split(",")[0]?.trim() && !degreeKeywords.test(seg)) {
+            school = seg;
+            break;
+          }
+        }
+      }
+      if (!school && !degree && segments.length >= 1) {
+        school = segments[0]!;
+        if (segments.length > 1) degree = segments.slice(1).join(", ");
+      }
+
+      cur = {
+        school: school || head, // fallback to full head if heuristic fails
+        degree,
+        ...(dates ? { dates } : {}),
+        ...(details ? { details } : {}),
+      };
       out.push(cur);
       continue;
     }
