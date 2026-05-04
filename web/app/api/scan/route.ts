@@ -160,7 +160,15 @@ export async function POST(req: Request) {
             // Roles dropped entirely from the rewrite — surfaced so the
             // UI explainer can show "X earlier roles condensed."
             droppedRoles: r.droppedRoles.map(formatAlloc),
+            // Warning surfaces when the LLM rewrite didn't parse or emitted
+            // zero bullets and the defensive backfill ran instead. UI shows
+            // an honest "I kept your originals this time" message rather
+            // than pretending the rewrite landed when it didn't.
+            ...(r.warning ? { warning: r.warning } : {}),
           });
+          if (r.warning) {
+            console.log(`[scan] rewrite-warning ${r.warning} bullets=${r.bullets.length}`);
+          }
         } else {
           send("rewrite", {
             skillsLine: "",

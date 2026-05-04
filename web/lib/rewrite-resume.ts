@@ -51,6 +51,11 @@ export type RewriteResumeResult = {
   droppedRoles: BulletAllocation[];
   // Auto-selected target layout. PDF renderer honors this for page-break CSS.
   pageMode: PageMode;
+  // Set when the LLM response failed to parse and we fell back to verbatim
+  // source bullets via the defensive backfill. Route handler surfaces this
+  // so the user sees an honest "I lost the rewrite, here's your originals
+  // trimmed to budget" message instead of a silent unchanged resume.
+  warning?: "rewrite_unparsable_used_originals" | "rewrite_empty_used_originals";
 };
 
 type RewriteJsonPayload = {
@@ -183,25 +188,19 @@ export async function rewriteResume(args: {
     cacheWriteTokens: resp.usage.cache_creation_input_tokens ?? 0,
   };
 
-  if (!parsed) {
-    return {
-      bullets: [],
-      skillsLine: "",
-      drops: [],
-      rejected: [],
-      reconstructed: args.resumeText,
-      usage,
-      latencyMs,
-      allocations,
-      droppedRoles,
-      pageMode,
-    };
-  }
+  // NOTE: do not early-return when the LLM JSON fails to parse. Letting the
+  // function fall through means the budget-enforcement loop's defensive
+  // backfill fires for every role (each has zero accepted bullets, so
+  // stillNeeded == cap), producing verbatim source bullets at the recency
+  // cap. The user gets their resume back trimmed to the page budget instead
+  // of a silently empty rewrite. The route handler surfaces `warning` so
+  // the UI can say "I couldn't reframe today, I kept your originals."
+  const llmParseFailed = !parsed;
 
   const bullets: RewrittenBullet[] = [];
   const rejected: RewriteResumeResult["rejected"] = [];
 
-  for (const b of parsed.bullets ?? []) {
+  for (const b of parsed?.bullets ?? []) {
     const lineRange = coerceLineRange(b.sourceLineRange);
     if (!lineRange) continue;
     if (typeof b.text !== "string" || typeof b.role !== "string") continue;
@@ -238,7 +237,7 @@ export async function rewriteResume(args: {
   }
 
   const drops: RewriteResumeResult["drops"] = [];
-  for (const d of parsed.drops ?? []) {
+  for (const d of parsed?.drops ?? []) {
     const lineRange = coerceLineRange(d.sourceLineRange);
     if (!lineRange) continue;
     drops.push({ sourceLineRange: lineRange, reason: typeof d.reason === "string" ? d.reason : "" });
@@ -337,13 +336,25 @@ export async function rewriteResume(args: {
     for (const b of bullets) budgetedBullets.push(b);
   }
 
-  const skillsLine = typeof parsed.skillsLine === "string" ? parsed.skillsLine : "";
+  const skillsLine = typeof parsed?.skillsLine === "string" ? parsed.skillsLine : "";
   const reconstructed = reconstructResume({
     originalResume: args.resumeText,
     bullets: budgetedBullets,
     skillsLine,
     drops,
   });
+
+  // Decide whether to surface a warning to the UI:
+  //   - LLM JSON didn't parse at all → "rewrite_unparsable_used_originals"
+  //   - LLM parsed but emitted zero bullets and we backfilled from sources
+  //     → "rewrite_empty_used_originals"
+  //   - LLM parsed and emitted at least one accepted bullet → no warning
+  const llmEmittedAccepted = (parsed?.bullets?.length ?? 0) > 0 && bullets.length > 0;
+  const warning: RewriteResumeResult["warning"] | undefined = llmParseFailed
+    ? "rewrite_unparsable_used_originals"
+    : !llmEmittedAccepted && budgetedBullets.length > 0
+      ? "rewrite_empty_used_originals"
+      : undefined;
 
   return {
     bullets: budgetedBullets,
@@ -356,6 +367,7 @@ export async function rewriteResume(args: {
     allocations,
     droppedRoles,
     pageMode,
+    ...(warning ? { warning } : {}),
   };
 }
 
